@@ -8,7 +8,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  where,
+  updateDoc,
 } from 'firebase/firestore';
 import { db } from './firebase';
 
@@ -53,7 +53,10 @@ async function embedTexts(texts) {
   }
 
   const data = await response.json();
-  return data.embeddings || [];
+  return {
+    embeddings: data.embeddings || [],
+    model: data.model,
+  };
 }
 
 async function extractDeltaFacts(messages, existingMemories) {
@@ -94,7 +97,7 @@ export async function processAndStoreMemories(userId, messages, existingMemories
 
   // 2. Embed all new facts in a single batch call
   const factTexts = newFacts.map((f) => f.fact);
-  const embeddings = await embedTexts(factTexts);
+  const { embeddings, model } = await embedTexts(factTexts);
 
   // 3. Store each fact + embedding in Firestore
   const stored = [];
@@ -104,6 +107,7 @@ export async function processAndStoreMemories(userId, messages, existingMemories
       category: newFacts[i].category,
       isPinned: newFacts[i].isPinned || false,
       embedding: embeddings[i] || [],
+      embeddingModel: model,
       createdAt: serverTimestamp(),
     };
 
@@ -176,8 +180,42 @@ export function searchMemories(memories, queryEmbedding, topK = 10) {
  * Embed the user's current message for retrieval.
  */
 export async function embedUserMessage(message) {
-  const embeddings = await embedTexts([message]);
-  return embeddings[0] || null;
+  const { embeddings, model } = await embedTexts([message]);
+  return {
+    embedding: embeddings[0] || null,
+    model,
+  };
+}
+
+export async function reindexMemories(userId, memories, embeddingModel, embeddingDimension) {
+  const outdatedMemories = memories.filter((memory) => (
+    memory.fact
+    && (
+      memory.embeddingModel !== embeddingModel
+      || !Array.isArray(memory.embedding)
+      || memory.embedding.length !== embeddingDimension
+    )
+  ));
+
+  if (!outdatedMemories.length) {
+    return memories;
+  }
+
+  const { embeddings, model } = await embedTexts(outdatedMemories.map((memory) => memory.fact));
+  await Promise.all(outdatedMemories.map((memory, index) => updateDoc(
+    memoryDocRef(userId, memory.id),
+    {
+      embedding: embeddings[index],
+      embeddingModel: model,
+    },
+  )));
+
+  const refreshedMemories = new Map(outdatedMemories.map((memory, index) => [
+    memory.id,
+    { ...memory, embedding: embeddings[index], embeddingModel: model },
+  ]));
+
+  return memories.map((memory) => refreshedMemories.get(memory.id) || memory);
 }
 
 /**

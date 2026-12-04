@@ -24,11 +24,8 @@ Moving away from generic platitudes and superficial motivational advice, **The C
   - `ephemeral`: Transient thoughts and current state of mind.
 - **Dynamic Context Injection**: Injects pinned and relevant memory profile context into downstream AI system prompts for deep personalization.
 
-### ⚡ Intent Router & Dynamic Model Mesh
-- **Guardian Gatekeeper Layer**: Micro-LLM classifier (`ministral-3b-2512`) inspects incoming prompts and categorizes intent (`DEEP_GUIDANCE`, `DAILY_REFLECTION`, `CASUAL_MANTRA`).
-- **Dynamic Model Allocation**:
-  - `DEEP_GUIDANCE` → `ministral-14b-2512` (High-capacity reasoning for complex life decisions).
-  - `DAILY_REFLECTION` / `CASUAL_MANTRA` → `ministral-8b-2512` (Fast, efficient responses for daily check-ins).
+### ⚡ AI Chat
+- **Free model routing**: OpenRouter's `openrouter/free` router selects an available free chat model.
 
 ### 🌿 Well-being & Reflection UX Modules
 - **Interactive Mood Check-in**: Track daily emotional states with visual mood selectors.
@@ -55,11 +52,11 @@ Moving away from generic platitudes and superficial motivational advice, **The C
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                   Vercel Serverless Edge API Layer                      │
 ├────────────────────────────────────┬────────────────────────────────────┤
-│ 1. Intent Classification Router    │ 2. Subconscious Memory Architect   │
-│    (ministral-3b + Zod Schema)     │    (Delta Fact Extraction + Zod)  │
+│ 1. Free Chat Model                 │ 2. Subconscious Memory Architect   │
+│    (OpenRouter + SSE stream)       │    (Delta Fact Extraction + Zod)  │
 ├────────────────────────────────────┼────────────────────────────────────┤
-│ 3. Dynamic Model Dispatch          │ 4. SSE Realtime Text Stream        │
-│    (ministral-8b / 14b)            │    (streamText Event Stream)      │
+│ 3. Free Embedding Model            │ 4. SSE Realtime Text Stream        │
+│    (OpenRouter embeddings)         │    (streamText Event Stream)      │
 └────────────────────────────────────┴────────────────────────────────────┘
                                      │
                          Firestore   │   Firebase Auth
@@ -78,8 +75,8 @@ Moving away from generic platitudes and superficial motivational advice, **The C
 
 - **Frontend**: React 19, Vite, Vanilla CSS / Custom Animations, `ogl` (WebGL canvas background)
 - **Backend / APIs**: Vercel Serverless Functions (Node.js ES Modules)
-- **AI Core & Orchestration**: Vercel AI SDK (`ai`), `@ai-sdk/mistral`, Zod Structured Output Parsing
-- **LLM Engine**: Mistral AI Mesh (`ministral-3b-2512`, `ministral-8b-2512`, `ministral-14b-2512`)
+- **AI Core & Orchestration**: Vercel AI SDK (`ai`, `@ai-sdk/openai`), Zod Structured Output Parsing
+- **LLM Engine**: OpenRouter free chat models and NVIDIA Nemotron free embeddings
 - **Authentication & Database**: Firebase Auth, Google OAuth, Cloud Firestore
 - **Deployment & Hosting**: Vercel
 
@@ -190,16 +187,16 @@ Extracts new, non-duplicative atomic user insights to update the user's subconsc
 ## ⚡ Getting Started
 
 ### 1. Prerequisites
-- Node.js (v18+ recommended)
-- A Mistral AI API key
+- Node.js (v22+ recommended)
+- An OpenRouter API key
 - A Firebase Project (with Auth & Firestore enabled)
 
 ### 2. Environment Setup
-Create a `.env` file in the root directory:
+Create a `.env.local` file in the root directory:
 
 ```env
-# Server-side API key (Vercel Serverless)
-MISTRAL_API_KEY=your_mistral_api_key_here
+# Server-side API key (keep this secret; do not use a VITE_ prefix)
+OPENROUTER_API_KEY=your_openrouter_api_key_here
 
 # Client-side Firebase Configuration
 VITE_FIREBASE_API_KEY=your_firebase_api_key
@@ -216,11 +213,8 @@ VITE_FIREBASE_APP_ID=your_app_id
 # Install dependencies
 npm install
 
-# Run frontend dev server
+# Run the app, including local API routes
 npm run dev
-
-# Run full serverless stack locally (Vercel CLI)
-vercel dev
 ```
 
 ---
@@ -229,7 +223,7 @@ vercel dev
 
 1. Push your repository to GitHub.
 2. Import the repository into your **Vercel** dashboard.
-3. Configure the Environment Variables (`MISTRAL_API_KEY` and `VITE_FIREBASE_*`).
+3. Configure the Environment Variables (`OPENROUTER_API_KEY` and `VITE_FIREBASE_*`).
 4. Deploy! Vercel automatically exposes the `/api/chat` and `/api/memory/extract` endpoints as serverless functions.
 
 ---

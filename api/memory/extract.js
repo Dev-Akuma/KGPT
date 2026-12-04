@@ -1,10 +1,10 @@
-import { createMistral } from '@ai-sdk/mistral';
 import { generateObject } from 'ai';
 import { z } from 'zod';
-
-const mistral = createMistral({
-  apiKey: process.env.MISTRAL_API_KEY,
-});
+import {
+  createOpenRouter,
+  hasOpenRouterApiKey,
+  OPENROUTER_CHAT_MODEL,
+} from '../_utils/openrouter.js';
 
 const DELTA_EXTRACTION_PROMPT = `System Prompt: The Memory Architect
 Role: You are the Subconscious Memory Manager for The Compass, a life-guide AI.
@@ -56,8 +56,8 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  if (!process.env.MISTRAL_API_KEY) {
-    return res.status(500).json({ error: 'Missing MISTRAL_API_KEY' });
+  if (!hasOpenRouterApiKey()) {
+    return res.status(500).json({ error: 'Missing OPENROUTER_API_KEY' });
   }
 
   const { messages, existingMemories = [] } = normalizeBody(req);
@@ -88,7 +88,7 @@ export default async function handler(req, res) {
     ].join('\n');
 
     const { object } = await generateObject({
-      model: mistral('ministral-3b-2512'),
+      model: createOpenRouter().chat(OPENROUTER_CHAT_MODEL),
       schema: deltaSchema,
       system: DELTA_EXTRACTION_PROMPT,
       prompt,

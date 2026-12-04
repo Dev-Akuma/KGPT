@@ -11,7 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@ai-sdk/mistral": "^4.0.39",
+    "@ai-sdk/openai": "^4.0.129",
     "ai": "^7.0.66",
     "firebase": "^11.10.0",
     "ogl": "^1.0.11",

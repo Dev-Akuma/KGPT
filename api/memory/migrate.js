@@ -1,8 +1,8 @@
-import { createMistral } from '@ai-sdk/mistral';
-
-const mistral = createMistral({
-  apiKey: process.env.MISTRAL_API_KEY,
-});
+import {
+  embedTexts,
+  hasOpenRouterApiKey,
+  OPENROUTER_EMBEDDING_MODEL,
+} from '../_utils/openrouter.js';
 
 function normalizeBody(req) {
   if (req.body && typeof req.body === 'object') {
@@ -34,8 +34,8 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  if (!process.env.MISTRAL_API_KEY) {
-    return res.status(500).json({ error: 'Missing MISTRAL_API_KEY' });
+  if (!hasOpenRouterApiKey()) {
+    return res.status(500).json({ error: 'Missing OPENROUTER_API_KEY' });
   }
 
   const { profile } = normalizeBody(req);
@@ -123,32 +123,13 @@ export default async function handler(req, res) {
     // Embed all facts in a single batch
     const factTexts = facts.map((f) => f.fact);
 
-    const embedResponse = await fetch('https://api.mistral.ai/v1/embeddings', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.MISTRAL_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: 'mistral-embed',
-        input: factTexts,
-      }),
-    });
-
-    const embedData = await embedResponse.json();
-
-    if (!embedResponse.ok) {
-      throw new Error(embedData?.message || 'Embedding failed during migration');
-    }
-
-    const embeddings = (embedData.data || [])
-      .sort((a, b) => a.index - b.index)
-      .map((item) => item.embedding);
+    const embeddings = await embedTexts(factTexts);
 
     // Combine facts with embeddings
     const memories = facts.map((fact, index) => ({
       ...fact,
       embedding: embeddings[index] || [],
+      embeddingModel: OPENROUTER_EMBEDDING_MODEL,
     }));
 
     return res.status(200).json({

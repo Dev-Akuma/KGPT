@@ -24,6 +24,7 @@ import {
   embedUserMessage,
   getPinnedMemories,
   processAndStoreMemories,
+  reindexMemories,
   searchMemories,
   subscribeToMemories,
 } from '../services/memoryStoreService';
@@ -265,9 +266,16 @@ export function useChatSessions(user) {
         // Build context using semantic retrieval
         let userProfileContext = '';
         try {
-          const queryEmbedding = await embedUserMessage(content);
-          const pinned = getPinnedMemories(semanticMemories);
-          const relevant = searchMemories(semanticMemories, queryEmbedding, 10);
+          const { embedding: queryEmbedding, model: embeddingModel } = await embedUserMessage(content);
+          const currentMemories = await reindexMemories(
+            user.uid,
+            semanticMemories,
+            embeddingModel,
+            queryEmbedding?.length,
+          );
+          setSemanticMemories(currentMemories);
+          const pinned = getPinnedMemories(currentMemories);
+          const relevant = searchMemories(currentMemories, queryEmbedding, 10);
           userProfileContext = buildSemanticContext(pinned, relevant);
         } catch (retrievalError) {
           // Fallback to legacy context if semantic retrieval fails

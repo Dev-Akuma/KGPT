@@ -1,10 +1,9 @@
-import { createMistral } from '@ai-sdk/mistral';
-import { streamText, generateObject } from 'ai';
-import { z } from 'zod';
-
-const mistral = createMistral({
-  apiKey: process.env.MISTRAL_API_KEY,
-});
+import { streamText } from 'ai';
+import {
+  createOpenRouter,
+  hasOpenRouterApiKey,
+  OPENROUTER_CHAT_MODEL,
+} from './_utils/openrouter.js';
 
 const COMPASS_SYSTEM_PROMPT = `You are The Compass — a thoughtful, honest companion who helps people think more clearly, not just feel better.
 
@@ -60,8 +59,8 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  if (!process.env.MISTRAL_API_KEY) {
-    return res.status(500).json({ error: 'Missing MISTRAL_API_KEY' });
+  if (!hasOpenRouterApiKey()) {
+    return res.status(500).json({ error: 'Missing OPENROUTER_API_KEY' });
   }
 
   const { input, userProfileContext, history } = normalizeBody(req);
@@ -71,30 +70,11 @@ export default async function handler(req, res) {
   }
 
   try {
-    // 1. Guardian Layer (Routing)
-    const gatekeeperResult = await generateObject({
-      model: mistral('ministral-3b-2512'),
-      schema: z.object({
-        intent: z.enum(['DEEP_GUIDANCE', 'DAILY_REFLECTION', 'CASUAL_MANTRA']).describe('Classify the intent of the user message. Deep life crisis or philosophical questions are DEEP_GUIDANCE. Mentions of daily routines or journal entries are DAILY_REFLECTION. Greetings, quick chats, or asking for a mantra are CASUAL_MANTRA.')
-      }),
-      prompt: `Analyze the following user input and return the result strictly as a valid JSON object matching the requested schema. DO NOT return a JSON schema definition. Return only the raw data values (e.g. {"intent": "CASUAL_MANTRA"}).\n\nUser Input: "${input}"`,
-    });
-
-    const intent = gatekeeperResult.object.intent;
-    let selectedModel = 'ministral-8b-2512'; // Default (Fast)
-
-    if (intent === 'DEEP_GUIDANCE') {
-      selectedModel = 'ministral-14b-2512'; // Highest capacity available model on this tier
-    } else if (intent === 'DAILY_REFLECTION') {
-      selectedModel = 'ministral-8b-2512'; // Workhorse
-    }
-
     const trimmedContext = typeof userProfileContext === 'string' ? userProfileContext.trim() : '';
     const systemPrompt = trimmedContext
       ? `${COMPASS_SYSTEM_PROMPT}\n\nUser profile context:\n${trimmedContext}`
       : COMPASS_SYSTEM_PROMPT;
 
-    // 2. Wisdom Layer (Generation)
     // Build multi-turn message history for conversational context
     const chatMessages = [];
 
@@ -110,7 +90,7 @@ export default async function handler(req, res) {
     // Add the current user message
     chatMessages.push({ role: 'user', content: input });
 
-    // 3. Stream the response via Server-Sent Events
+    // Stream the response via Server-Sent Events
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -118,7 +98,7 @@ export default async function handler(req, res) {
     res.flushHeaders();
 
     const result = streamText({
-      model: mistral(selectedModel),
+      model: createOpenRouter().chat(OPENROUTER_CHAT_MODEL),
       system: systemPrompt,
       messages: chatMessages,
     });
