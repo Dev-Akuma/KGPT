@@ -5,15 +5,17 @@ import react from '@vitejs/plugin-react'
 
 const apiHandlers = {
   '/api/chat': () => import('./api/chat.js'),
-  '/api/memory/embed': () => import('./api/memory/embed.js'),
-  '/api/memory/extract': () => import('./api/memory/extract.js'),
-  '/api/memory/migrate': () => import('./api/memory/migrate.js'),
+  '/api/terms-assistant': () => import('./api/terms-assistant.js'),
+  '/api/account/delete': () => import('./api/account/delete.js'),
 }
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   process.env.OPENROUTER_API_KEY ||= env.OPENROUTER_API_KEY
+  process.env.SUPABASE_URL ||= env.SUPABASE_URL
+  process.env.SUPABASE_PUBLISHABLE_KEY ||= env.SUPABASE_PUBLISHABLE_KEY
+  process.env.SUPABASE_SECRET_KEY ||= env.SUPABASE_SECRET_KEY
 
   return {
     plugins: [

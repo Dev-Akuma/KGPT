@@ -21,6 +21,16 @@ const UserProfilePanel = ({
   onClearMemory,
 }) => {
   const [draftBySection, setDraftBySection] = useState({});
+  const [actionError, setActionError] = useState('');
+
+  const runAction = async (action) => {
+    setActionError('');
+    try {
+      await action();
+    } catch (error) {
+      setActionError(error.message || 'Unable to update memory. Please try again.');
+    }
+  };
 
   const sectionItems = useMemo(() => {
     return SECTION_CONFIG.map((section) => ({
@@ -57,10 +67,16 @@ const UserProfilePanel = ({
               <input
                 type="checkbox"
                 checked={memory?.memoryEnabled !== false}
-                onChange={(event) => onToggleMemoryLearning(event.target.checked)}
+                onChange={(event) => runAction(() => onToggleMemoryLearning(event.target.checked))}
               />
               <span>Enable memory learning</span>
             </label>
+
+            {actionError ? (
+              <p className="utility-error-text" role="alert">
+                {actionError}
+              </p>
+            ) : null}
 
             {sectionItems.map((section) => (
               <div key={section.key} className="profile-section">
@@ -73,7 +89,10 @@ const UserProfilePanel = ({
                     {section.items.map((item) => (
                       <div key={`${section.key}-${item}`} className="profile-chip">
                         <span>{item}</span>
-                        <button type="button" onClick={() => onRemoveItem(section.key, item)}>
+                        <button
+                          type="button"
+                          onClick={() => runAction(() => onRemoveItem(section.key, item))}
+                        >
                           ×
                         </button>
                       </div>
@@ -100,8 +119,10 @@ const UserProfilePanel = ({
                         return;
                       }
 
-                      onAddItem(section.key, value);
-                      setDraftBySection((prev) => ({ ...prev, [section.key]: '' }));
+                      runAction(async () => {
+                        await onAddItem(section.key, value);
+                        setDraftBySection((prev) => ({ ...prev, [section.key]: '' }));
+                      });
                     }}
                   >
                     +
@@ -110,7 +131,11 @@ const UserProfilePanel = ({
               </div>
             ))}
 
-            <button type="button" className="profile-delete-btn" onClick={onClearMemory}>
+            <button
+              type="button"
+              className="profile-delete-btn"
+              onClick={() => runAction(onClearMemory)}
+            >
               Delete all stored memory
             </button>
           </>

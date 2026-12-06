@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import KGPTLogo from '../components/KGPTLogo';
+import { TERMS_SECTIONS } from '../content/termsContent';
 import {
   loginWithEmail,
   loginWithGoogle,
@@ -28,7 +29,18 @@ const LoginPage = ({ onBackToGuest }) => {
   const [signUpPassword, setSignUpPassword] = useState('');
   const [signUpConfirm, setSignUpConfirm] = useState('');
   const [signUpError, setSignUpError] = useState('');
+  const [signUpNotice, setSignUpNotice] = useState('');
   const [signUpLoading, setSignUpLoading] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
+  const [termsMessages, setTermsMessages] = useState([
+    {
+      role: 'assistant',
+      content: 'Hi! Ask me anything about the Terms and Privacy Notice. I’ll answer from the written notice.',
+    },
+  ]);
+  const [termsQuestion, setTermsQuestion] = useState('');
+  const [termsLoading, setTermsLoading] = useState(false);
 
   // Mobile: which panel is active ('signin' | 'signup')
   const [mobileTab, setMobileTab] = useState('signin');
@@ -53,6 +65,11 @@ const LoginPage = ({ onBackToGuest }) => {
 
   const handleSignUp = async (event) => {
     event.preventDefault();
+    setSignUpNotice('');
+    if (!acceptedTerms) {
+      setSignUpError('Please review and accept the Terms and Privacy Notice to create an account.');
+      return;
+    }
     const validationError = validateSignUp(signUpEmail, signUpPassword, signUpConfirm);
     if (validationError) {
       setSignUpError(validationError);
@@ -61,7 +78,10 @@ const LoginPage = ({ onBackToGuest }) => {
     setSignUpError('');
     setSignUpLoading(true);
     try {
-      await registerWithEmail(signUpEmail, signUpPassword);
+      const result = await registerWithEmail(signUpEmail, signUpPassword);
+      if (result.requiresEmailConfirmation) {
+        setSignUpNotice('Check your email to confirm your account, then sign in.');
+      }
     } catch (err) {
       setSignUpError(toAuthErrorMessage(err));
     } finally {
@@ -83,6 +103,10 @@ const LoginPage = ({ onBackToGuest }) => {
 
   const handleGoogleSignUp = async () => {
     setSignUpError('');
+    if (!acceptedTerms) {
+      setSignUpError('Please review and accept the Terms and Privacy Notice to create an account.');
+      return;
+    }
     setSignUpLoading(true);
     try {
       await loginWithGoogle();
@@ -90,6 +114,39 @@ const LoginPage = ({ onBackToGuest }) => {
       setSignUpError(toAuthErrorMessage(err));
     } finally {
       setSignUpLoading(false);
+    }
+  };
+
+  const handleTermsQuestion = async (event) => {
+    event.preventDefault();
+    const question = termsQuestion.trim();
+    if (!question || termsLoading) return;
+
+    setTermsMessages((previous) => [...previous, { role: 'user', content: question }]);
+    setTermsQuestion('');
+    setTermsLoading(true);
+
+    try {
+      const response = await fetch('/api/terms-assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Unable to answer right now.');
+      }
+      setTermsMessages((previous) => [...previous, {
+        role: 'assistant',
+        content: data.answer,
+      }]);
+    } catch (error) {
+      setTermsMessages((previous) => [...previous, {
+        role: 'assistant',
+        content: error.message || 'Unable to answer right now. Please try again.',
+      }]);
+    } finally {
+      setTermsLoading(false);
     }
   };
 
@@ -228,6 +285,22 @@ const LoginPage = ({ onBackToGuest }) => {
               <span className="login-field-hint login-field-hint--ok">Passwords match!</span>
             ) : null}
 
+            <div className="signup-consent">
+              <input
+                id="signup-terms"
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(event) => setAcceptedTerms(event.target.checked)}
+                disabled={signUpLoading}
+              />
+              <span>
+                <label htmlFor="signup-terms">I agree to the</label>{' '}
+                <button type="button" className="terms-link" onClick={() => setShowTerms(true)}>
+                  Terms and Privacy Notice
+                </button>.
+              </span>
+            </div>
+
             <button type="submit" disabled={signUpLoading} className="login-primary-btn login-primary-btn--signup">
               {signUpLoading ? 'Creating account…' : 'Create account'}
             </button>
@@ -245,6 +318,7 @@ const LoginPage = ({ onBackToGuest }) => {
           </button>
 
           {signUpError ? <p className="login-error">{signUpError}</p> : null}
+          {signUpNotice ? <p className="login-success">{signUpNotice}</p> : null}
 
           <button
             type="button"
@@ -256,6 +330,92 @@ const LoginPage = ({ onBackToGuest }) => {
         </div>
 
       </div>
+
+      {showTerms ? (
+        <div
+          className="terms-overlay"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowTerms(false);
+          }}
+        >
+          <section
+            className="terms-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="terms-dialog-title"
+          >
+            <header className="terms-dialog-header">
+              <div>
+                <h2 id="terms-dialog-title">Terms and Privacy Notice</h2>
+                <p>What The Compass stores, how it is used, and your choices.</p>
+              </div>
+              <button
+                type="button"
+                className="terms-close"
+                onClick={() => setShowTerms(false)}
+                aria-label="Close Terms and Privacy Notice"
+              >
+                ×
+              </button>
+            </header>
+            <div className="terms-dialog-content">
+              <div className="terms-document">
+                {TERMS_SECTIONS.map(({ title, content }) => (
+                  <section key={title}>
+                    <h3>{title}</h3>
+                    <p>{content}</p>
+                  </section>
+                ))}
+              </div>
+              <aside className="terms-assistant">
+                <h3>Ask about the notice</h3>
+                <p className="terms-assistant-note">
+                  Your question is sent to our AI provider to generate an answer and is not saved in your account chat history.
+                </p>
+                <div className="terms-chat" aria-live="polite">
+                  {termsMessages.map((message, index) => (
+                    <p
+                      key={`${message.role}-${index}`}
+                      className={`terms-chat-message terms-chat-message--${message.role}`}
+                    >
+                      {message.content}
+                    </p>
+                  ))}
+                  {termsLoading ? <p className="terms-chat-status">Thinking…</p> : null}
+                </div>
+                <form className="terms-chat-form" onSubmit={handleTermsQuestion}>
+                  <label className="terms-visually-hidden" htmlFor="terms-question">Ask a question about the notice</label>
+                  <input
+                    id="terms-question"
+                    value={termsQuestion}
+                    onChange={(event) => setTermsQuestion(event.target.value)}
+                    maxLength={1000}
+                    placeholder="Ask a question…"
+                    disabled={termsLoading}
+                  />
+                  <button type="submit" disabled={termsLoading || !termsQuestion.trim()}>
+                    Ask
+                  </button>
+                </form>
+              </aside>
+            </div>
+            <footer className="terms-dialog-footer">
+              <button type="button" onClick={() => setShowTerms(false)}>Close</button>
+              <button
+                type="button"
+                className="terms-accept-btn"
+                onClick={() => {
+                  setAcceptedTerms(true);
+                  setShowTerms(false);
+                }}
+              >
+                I agree
+              </button>
+            </footer>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 };

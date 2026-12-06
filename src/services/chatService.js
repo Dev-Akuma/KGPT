@@ -1,102 +1,219 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  serverTimestamp,
-  updateDoc,
-  setDoc,
-} from 'firebase/firestore';
-import { db } from './firebase';
+import { supabase } from './supabase';
 
-const userRef = (userId) => doc(db, 'users', userId);
-const chatsRef = (userId) => collection(db, 'users', userId, 'chats');
-const chatRef = (userId, chatId) => doc(db, 'users', userId, 'chats', chatId);
-const messagesRef = (userId, chatId) =>
-  collection(db, 'users', userId, 'chats', chatId, 'messages');
+function toConversation(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
-export async function ensureUserDoc(userId, email = '') {
-  await setDoc(
-    userRef(userId),
-    {
-      email,
-    },
-    { merge: true },
-  );
+function toMessage(row) {
+  return {
+    id: row.id,
+    role: row.role,
+    content: row.content,
+    timestamp: row.created_at,
+    generationStatus: row.generation_status,
+  };
+}
+
+async function loadChats(userId) {
+  const { data, error } = await supabase
+    .from('conversations')
+    .select('id, title, created_at, updated_at')
+    .eq('user_id', userId)
+    .order('updated_at', { ascending: false });
+
+  if (error) {
+    throw error;
+  }
+
+  return data.map(toConversation);
+}
+
+async function loadMessages(userId, chatId) {
+  const { data, error } = await supabase
+    .from('messages')
+    .select('id, role, content, created_at, generation_status')
+    .eq('user_id', userId)
+    .eq('conversation_id', chatId)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    throw error;
+  }
+
+  return data.map(toMessage);
 }
 
 export async function createChat(userId) {
-  const newChatRef = doc(chatsRef(userId));
+  const { data, error } = await supabase
+    .from('conversations')
+    .insert({ user_id: userId, title: 'New Chat' })
+    .select('id')
+    .single();
 
-  await setDoc(newChatRef, {
-    title: 'New Chat',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
+  if (error) {
+    throw error;
+  }
 
-  return newChatRef.id;
+  return data.id;
 }
 
 export function subscribeToChats(userId, onData, onError) {
-  const chatsQuery = query(chatsRef(userId), orderBy('updatedAt', 'desc'));
+  let active = true;
+  let refreshQueued = false;
+  let refreshRequested = false;
 
-  return onSnapshot(
-    chatsQuery,
-    (snapshot) => {
-      const chats = snapshot.docs.map((chatDoc) => ({
-        id: chatDoc.id,
-        ...chatDoc.data(),
-      }));
-      onData(chats);
-    },
-    onError,
-  );
+  const refresh = async () => {
+    if (!active) {
+      return;
+    }
+    if (refreshQueued) {
+      refreshRequested = true;
+      return;
+    }
+
+    refreshQueued = true;
+    try {
+      const chats = await loadChats(userId);
+      if (active) {
+        onData(chats);
+      }
+    } catch (error) {
+      if (active) {
+        onError(error);
+      }
+    } finally {
+      refreshQueued = false;
+      if (refreshRequested && active) {
+        refreshRequested = false;
+        refresh();
+      }
+    }
+  };
+
+  const channel = supabase
+    .channel(`conversations:${userId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'conversations', filter: `user_id=eq.${userId}` },
+      refresh,
+    )
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'messages', filter: `user_id=eq.${userId}` },
+      refresh,
+    )
+    .subscribe((status, error) => {
+      if (active && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+        onError(error || new Error(`Conversation updates failed: ${status}`));
+      }
+    });
+
+  refresh();
+
+  return () => {
+    active = false;
+    supabase.removeChannel(channel);
+  };
 }
 
 export function subscribeToMessages(userId, chatId, onData, onError) {
-  const messagesQuery = query(messagesRef(userId, chatId), orderBy('timestamp', 'asc'));
+  let active = true;
+  let refreshQueued = false;
+  let refreshRequested = false;
 
-  return onSnapshot(
-    messagesQuery,
-    (snapshot) => {
-      const messages = snapshot.docs.map((messageDoc) => ({
-        id: messageDoc.id,
-        ...messageDoc.data(),
-      }));
-      onData(messages);
-    },
-    onError,
-  );
+  const refresh = async () => {
+    if (!active) {
+      return;
+    }
+    if (refreshQueued) {
+      refreshRequested = true;
+      return;
+    }
+
+    refreshQueued = true;
+    try {
+      const messages = await loadMessages(userId, chatId);
+      if (active) {
+        onData(messages);
+      }
+    } catch (error) {
+      if (active) {
+        onError(error);
+      }
+    } finally {
+      refreshQueued = false;
+      if (refreshRequested && active) {
+        refreshRequested = false;
+        refresh();
+      }
+    }
+  };
+
+  const channel = supabase
+    .channel(`messages:${userId}:${chatId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'messages',
+        filter: `conversation_id=eq.${chatId}`,
+      },
+      refresh,
+    )
+    .subscribe((status, error) => {
+      if (active && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT')) {
+        onError(error || new Error(`Message updates failed: ${status}`));
+      }
+    });
+
+  refresh();
+
+  return () => {
+    active = false;
+    supabase.removeChannel(channel);
+  };
 }
 
 export async function addMessage(userId, chatId, role, content) {
-  await addDoc(messagesRef(userId, chatId), {
+  const { error } = await supabase.from('messages').insert({
+    user_id: userId,
+    conversation_id: chatId,
     role,
     content,
-    timestamp: serverTimestamp(),
+    generation_status: 'complete',
   });
 
-  await updateDoc(chatRef(userId, chatId), {
-    updatedAt: serverTimestamp(),
-  });
+  if (error) {
+    throw error;
+  }
 }
 
 export async function updateChatTitle(userId, chatId, title) {
-  await updateDoc(chatRef(userId, chatId), {
-    title,
-    updatedAt: serverTimestamp(),
-  });
+  const { error } = await supabase
+    .from('conversations')
+    .update({ title })
+    .eq('id', chatId)
+    .eq('user_id', userId);
+
+  if (error) {
+    throw error;
+  }
 }
 
 export async function deleteChat(userId, chatId) {
-  const messagesQuery = query(messagesRef(userId, chatId), limit(500));
-  const snapshot = await getDocs(messagesQuery);
+  const { error } = await supabase
+    .from('conversations')
+    .delete()
+    .eq('id', chatId)
+    .eq('user_id', userId);
 
-  await Promise.all(snapshot.docs.map((messageDoc) => deleteDoc(messageDoc.ref)));
-  await deleteDoc(chatRef(userId, chatId));
+  if (error) {
+    throw error;
+  }
 }

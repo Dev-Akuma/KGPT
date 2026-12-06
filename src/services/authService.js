@@ -1,144 +1,141 @@
-import {
-  createUserWithEmailAndPassword,
-  deleteUser,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-} from 'firebase/auth';
-import { collection, deleteDoc, doc, getDocs, query, setDoc } from 'firebase/firestore';
-import { auth, db, googleProvider } from './firebase';
+import { supabase } from './supabase';
+
+function toAppUser(user) {
+  if (!user) {
+    return null;
+  }
+
+  return {
+    ...user,
+    uid: user.id,
+    displayName: user.user_metadata?.full_name || user.user_metadata?.name || '',
+    photoURL: user.user_metadata?.avatar_url || '',
+  };
+}
 
 export function toAuthErrorMessage(error) {
   const message = error?.message || '';
   const code = error?.code || '';
 
-  if (message.includes('CONFIGURATION_NOT_FOUND') || code === 'auth/configuration-not-found') {
-    return 'Firebase Authentication configuration is missing. Check that VITE_FIREBASE_* values match the same Firebase project and enable Email/Password or Google providers in Firebase Console.';
-  }
-
-  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+  if (code === 'invalid_credentials' || message.includes('Invalid login credentials')) {
     return 'Invalid email or password.';
   }
 
-  if (code === 'auth/user-not-found') {
-    return 'No account found for this email.';
-  }
-
-  if (code === 'auth/email-already-in-use') {
+  if (code === 'user_already_exists' || message.includes('already registered')) {
     return 'This email is already registered. Try signing in instead.';
   }
 
-  if (code === 'auth/popup-closed-by-user') {
-    return 'Google sign-in was cancelled.';
+  if (message.includes('Email not confirmed')) {
+    return 'Please confirm your email address before signing in.';
   }
 
-  if (code === 'auth/popup-blocked') {
-    return 'Popup was blocked by the browser. Allow popups for this site and try Google sign-in again.';
+  if (message.includes('provider is not enabled') || message.includes('Unsupported provider')) {
+    return 'This sign-in provider is not enabled in Supabase Authentication settings.';
   }
 
-  if (code === 'auth/operation-not-allowed') {
-    return 'Google sign-in is not enabled in Firebase Authentication. Enable the Google provider in Firebase Console.';
+  if (message) {
+    return message;
   }
 
-  if (code === 'auth/unauthorized-domain') {
-    return 'Current domain is not authorized. Add this domain in Firebase Authentication settings.';
-  }
-
-  if (code === 'auth/invalid-api-key') {
-    return 'Firebase API key is invalid for this project. Verify VITE_FIREBASE_* values.';
-  }
-
-  if (code === 'auth/account-exists-with-different-credential') {
-    return 'An account already exists with a different sign-in method for this email.';
-  }
-
-  if (code === 'auth/requires-recent-login') {
-    return 'For security, please log in again before deleting your account.';
-  }
-
-  if (code) {
-    return `${message || 'Authentication failed.'} (code: ${code})`;
-  }
-
-  return message || 'Authentication failed.';
-}
-
-async function ensureUserDocument(user) {
-  if (!user?.uid) {
-    return;
-  }
-
-  await setDoc(
-    doc(db, 'users', user.uid),
-    {
-      email: user.email || '',
-    },
-    { merge: true },
-  );
+  return 'Authentication failed. Please try again.';
 }
 
 export function subscribeToAuth(callback) {
-  return onAuthStateChanged(auth, async (user) => {
-    if (user) {
-      await ensureUserDocument(user);
-    }
+  let active = true;
 
-    callback(user);
+  const {
+    data: { subscription },
+  } = supabase.auth.onAuthStateChange((_event, session) => {
+    if (active) {
+      callback(toAppUser(session?.user));
+    }
   });
+
+  return () => {
+    active = false;
+    subscription.unsubscribe();
+  };
 }
 
 export async function loginWithGoogle() {
-  const credential = await signInWithPopup(auth, googleProvider);
-  await ensureUserDocument(credential.user);
-  return credential.user;
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: window.location.origin,
+    },
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return data;
 }
 
 export async function loginWithEmail(email, password) {
-  const credential = await signInWithEmailAndPassword(auth, email, password);
-  await ensureUserDocument(credential.user);
-  return credential.user;
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+
+  if (error) {
+    throw error;
+  }
+
+  return toAppUser(data.user);
 }
 
 export async function registerWithEmail(email, password) {
-  const credential = await createUserWithEmailAndPassword(auth, email, password);
-  await ensureUserDocument(credential.user);
-  return credential.user;
-}
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      emailRedirectTo: window.location.origin,
+    },
+  });
 
-export function logout() {
-  return signOut(auth);
-}
-
-async function deleteCollectionDocs(collectionRef) {
-  const snapshot = await getDocs(query(collectionRef));
-  if (snapshot.empty) {
-    return;
+  if (error) {
+    throw error;
   }
 
-  await Promise.all(snapshot.docs.map((entry) => deleteDoc(entry.ref)));
+  return {
+    user: toAppUser(data.user),
+    requiresEmailConfirmation: !data.session,
+  };
+}
+
+export async function logout() {
+  const { error } = await supabase.auth.signOut();
+  if (error) {
+    throw error;
+  }
 }
 
 export async function deleteCurrentUserAccount() {
-  const user = auth.currentUser;
+  const {
+    data: { session },
+    error: sessionError,
+  } = await supabase.auth.getSession();
 
-  if (!user?.uid) {
+  if (sessionError) {
+    throw sessionError;
+  }
+
+  if (!session?.access_token) {
     throw new Error('No authenticated user found.');
   }
 
-  const userId = user.uid;
-  const chatsCollectionRef = collection(db, 'users', userId, 'chats');
-  const chatsSnapshot = await getDocs(query(chatsCollectionRef));
+  const response = await fetch('/api/account/delete', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${session.access_token}`,
+    },
+  });
 
-  for (const chatDoc of chatsSnapshot.docs) {
-    const messagesCollectionRef = collection(db, 'users', userId, 'chats', chatDoc.id, 'messages');
-    await deleteCollectionDocs(messagesCollectionRef);
-    await deleteDoc(chatDoc.ref);
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || 'Unable to delete account.');
   }
 
-  const profileCollectionRef = collection(db, 'users', userId, 'profile');
-  await deleteCollectionDocs(profileCollectionRef);
-
-  await deleteDoc(doc(db, 'users', userId));
-  await deleteUser(user);
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error) {
+    throw error;
+  }
 }

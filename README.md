@@ -2,7 +2,7 @@
 
 **The Compass** is a modern, reflective AI guidance application designed to help users think clearly, gain self-awareness, and process life decisions through honest, non-judgmental dialogue. 
 
-Moving away from generic platitudes and superficial motivational advice, **The Compass** acts as a sharp, empathetic companion. Powered by a multi-tier LLM architecture, real-time Server-Sent Events (SSE) streaming, a structured subconscious memory engine, and Firebase persistence, it delivers personalized, context-aware conversations that evolve over time.
+Moving away from generic platitudes and superficial motivational advice, **The Compass** acts as a sharp, empathetic companion. It uses OpenRouter for streamed AI responses and Supabase Auth/Postgres for signed-in accounts and persistence.
 
 ---
 
@@ -14,15 +14,10 @@ Moving away from generic platitudes and superficial motivational advice, **The C
 - **Markdown & Code Support**: Full rich-text rendering with `react-markdown`, `remark-gfm`, and `remark-breaks`.
 - **Character Typing Animation**: Smooth visual streaming with dynamic cancellation on new user submissions.
 
-### 🧠 Subconscious Memory Architect
-- **Atomic Delta Extraction Engine**: Automatically extracts new, non-duplicative user facts from conversation history using structured Zod schemas.
-- **5-Tier Fact Categorization**:
-  - `core_essence`: Values, goals, identity, and life milestones.
-  - `ecosystem`: Key people, relationships, and sentiment.
-  - `shadow_work`: Recurring anxieties, fears, and triggers.
-  - `daily_routine`: Current focus, habits, projects, and routines.
-  - `ephemeral`: Transient thoughts and current state of mind.
-- **Dynamic Context Injection**: Injects pinned and relevant memory profile context into downstream AI system prompts for deep personalization.
+### 🧠 User-Controlled Memory
+- Signed-in users can add, review, remove, and clear individual memory entries.
+- Memory assertions and evidence are stored separately in Postgres.
+- Automatic extraction and vector retrieval are not enabled in this storage migration stage.
 
 ### ⚡ AI Chat
 - **Free model routing**: OpenRouter's `openrouter/free` router selects an available free chat model.
@@ -35,7 +30,7 @@ Moving away from generic platitudes and superficial motivational advice, **The C
 
 ### 🔒 Dual-Mode Access & Cloud Persistence
 - **Guest Mode**: Privacy-focused, in-memory local session for instant interaction without sign-in.
-- **Authenticated Mode**: Full Cloud Firestore synchronisation backed by Firebase Authentication (Email/Password & Google Sign-In).
+- **Authenticated Mode**: Supabase Authentication and Postgres persistence (Email/Password & Google OAuth).
 
 ---
 
@@ -59,13 +54,11 @@ Moving away from generic platitudes and superficial motivational advice, **The C
 │    (OpenRouter embeddings)         │    (streamText Event Stream)      │
 └────────────────────────────────────┴────────────────────────────────────┘
                                      │
-                         Firestore   │   Firebase Auth
+                       Supabase DB   │   Supabase Auth
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                      Firebase Cloud Infrastructure                      │
-│     - Auth: Google OAuth / Email / Anonymous                            │
-│     - Firestore: `users/{uid}/chats/{chatId}/messages`                 │
-│     - Memory Doc: `users/{uid}/profile/memory`                          │
+│                    Supabase Auth + PostgreSQL                           │
+│   Row Level Security | conversations/messages | memory entities/assertions │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -77,7 +70,7 @@ Moving away from generic platitudes and superficial motivational advice, **The C
 - **Backend / APIs**: Vercel Serverless Functions (Node.js ES Modules)
 - **AI Core & Orchestration**: Vercel AI SDK (`ai`, `@ai-sdk/openai`), Zod Structured Output Parsing
 - **LLM Engine**: OpenRouter free chat models and NVIDIA Nemotron free embeddings
-- **Authentication & Database**: Firebase Auth, Google OAuth, Cloud Firestore
+- **Authentication & Database**: Supabase Auth, Google OAuth, PostgreSQL, Row Level Security
 - **Deployment & Hosting**: Vercel
 
 ---
@@ -104,16 +97,17 @@ The-Compass/
 │   │   ├── Sidebar.jsx           # Conversation thread management & drawer
 │   │   └── UserProfilePanel.jsx # Profile settings & memory controls
 │   ├── hooks/
-│   │   └── useChatSessions.js   # Firestore chat sync hook
+│   │   └── useChatSessions.js   # Supabase chat and memory state
 │   ├── pages/
 │   │   ├── ChatPage.jsx         # Main application workspace
 │   │   └── LoginPage.jsx        # Auth landing page
 │   ├── services/
-│   │   ├── authService.js       # Firebase Auth workflows
+│   │   ├── authService.js       # Supabase Auth workflows
 │   │   ├── chatService.js       # Stream consumer service for SSE API
-│   │   ├── firebase.js          # Firebase SDK initialization
-│   │   ├── memoryStoreService.js# Client memory cache & Firestore sync
+│   │   ├── supabase.js          # Supabase browser client
 │   │   └── moodService.js       # Mood logging & analytics service
+├── supabase/
+│   └── migrations/              # PostgreSQL schema and RLS policies
 │   └── main.jsx
 ├── package.json
 └── vite.config.js
@@ -148,39 +142,10 @@ data: {"done":true}
 
 ---
 
-### `POST /api/memory/extract`
-Extracts new, non-duplicative atomic user insights to update the user's subconscious memory profile.
-
-**Request Body:**
-```json
-{
-  "messages": [
-    "I'm working on a new React app called The Compass.",
-    "Sometimes I struggle with time management on weekends."
-  ],
-  "existingMemories": [
-    { "fact": "User is a developer." }
-  ]
-}
-```
-
-**Response:** `application/json`
-```json
-{
-  "memories": [
-    {
-      "fact": "User is building a React app named The Compass",
-      "category": "daily_routine",
-      "isPinned": false
-    },
-    {
-      "fact": "User struggles with weekend time management",
-      "category": "shadow_work",
-      "isPinned": false
-    }
-  ]
-}
-```
+### `POST /api/terms-assistant`
+Answers questions using only the Terms and Privacy Notice. The request body is
+`{ "question": "What data is sent to the AI provider?" }`; the JSON response is
+`{ "answer": "..." }`. The question is sent to the configured OpenRouter model.
 
 ---
 
@@ -189,22 +154,23 @@ Extracts new, non-duplicative atomic user insights to update the user's subconsc
 ### 1. Prerequisites
 - Node.js (v22+ recommended)
 - An OpenRouter API key
-- A Firebase Project (with Auth & Firestore enabled)
+- A Supabase project with Email/Password enabled (and Google OAuth configured if needed)
 
 ### 2. Environment Setup
 Create a `.env.local` file in the root directory:
 
 ```env
-# Server-side API key (keep this secret; do not use a VITE_ prefix)
-OPENROUTER_API_KEY=your_openrouter_api_key_here
+# Browser-safe Supabase configuration
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
 
-# Client-side Firebase Configuration
-VITE_FIREBASE_API_KEY=your_firebase_api_key
-VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=your_project_id
-VITE_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
-VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-VITE_FIREBASE_APP_ID=your_app_id
+# Server-side Supabase configuration
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+SUPABASE_SECRET_KEY=your_supabase_secret_key
+
+# Server-side AI provider key
+OPENROUTER_API_KEY=your_openrouter_api_key
 ```
 
 ### 3. Installation & Local Development
@@ -217,14 +183,28 @@ npm install
 npm run dev
 ```
 
+The local Vite server exposes the same `/api/*` routes used by the app. Copy
+`.env.example` to `.env.local` if you do not already have one; otherwise add
+only the missing variables to the existing file. Apply the SQL migration in
+`supabase/migrations` before signed-in chat and memory storage can work. The
+Supabase secret key is used only by the server-side account deletion endpoint;
+never expose it in browser code.
+
+To initialize a new Supabase project:
+1. Copy the project URL and publishable key into the four Supabase variables in `.env.local`.
+2. Run `supabase/migrations/20261204210000_initial_storage.sql` in the Supabase SQL Editor.
+3. Enable Email provider in **Authentication → Providers**. For Google sign-in, configure the Google provider credentials, register the Supabase callback URL with Google, and add local/production app URLs to Supabase's allowed redirect URLs.
+4. Add a server-only `SUPABASE_SECRET_KEY` for account deletion. Do not prefix it with `VITE_`.
+5. Restart the Vite server after editing `.env.local`.
+
 ---
 
 ## 🚀 Deployment
 
 1. Push your repository to GitHub.
 2. Import the repository into your **Vercel** dashboard.
-3. Configure the Environment Variables (`OPENROUTER_API_KEY` and `VITE_FIREBASE_*`).
-4. Deploy! Vercel automatically exposes the `/api/chat` and `/api/memory/extract` endpoints as serverless functions.
+3. Configure the environment variables for OpenRouter and Supabase.
+4. Apply the Supabase SQL migration and deploy. Vercel exposes the `/api/*` endpoints as serverless functions.
 
 ---
 

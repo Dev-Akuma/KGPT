@@ -45,7 +45,7 @@ const UtilityPanel = ({
             <h3>Danger Zone</h3>
             <p className="profile-empty">
               Delete your account and permanently remove your chats, memory profile, and user record
-              from Firestore.
+              from Supabase.
             </p>
 
             {deleteAccountError ? (
