@@ -8,8 +8,8 @@ const ChatTopbar = ({
   isAuthenticated,
   onOpenLogin,
   onOpenSettings,
-  onOpenPersonalization,
   onLogout,
+  persona,
 }) => {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef(null);
@@ -57,30 +57,38 @@ const ChatTopbar = ({
 
   return (
     <div className="top-bar">
-      <button
-        className="menu-btn"
-        type="button"
-        onClick={onToggleSidebar}
-        aria-label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-        aria-expanded={isSidebarOpen}
-        aria-controls="kgpt-sidebar"
-      >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-          <line x1="4" y1="6" x2="20" y2="6" />
-          <line x1="4" y1="12" x2="20" y2="12" />
-          <line x1="4" y1="18" x2="20" y2="18" />
-        </svg>
-      </button>
+      {!isSidebarOpen ? (
+        <button
+          className="menu-btn"
+          type="button"
+          onClick={onToggleSidebar}
+          aria-label="Open sidebar"
+          aria-expanded={false}
+          aria-controls="kgpt-sidebar"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <line x1="4" y1="6" x2="20" y2="6" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="18" x2="20" y2="18" />
+          </svg>
+        </button>
+      ) : null}
 
       <div className="companion-identity">
         <div className="companion-avatar" aria-hidden="true">
-          <KGPTLogo className="brand-mark brand-mark-top" alt="" />
+          {persona.avatar === 'compass' ? (
+            <KGPTLogo className="brand-mark brand-mark-top brand-mark-plain" alt="" />
+          ) : (
+            <span className="persona-fallback-avatar" aria-hidden="true">
+              {persona.name.slice(0, 1).toUpperCase()}
+            </span>
+          )}
         </div>
         <div className="companion-copy">
-          <div className="top-title">Kittu</div>
+          <div className="top-title">{persona.name}</div>
           <div className="companion-subtitle">
             <span className="companion-status-dot" />
-            Your AI companion
+            {persona.status}
           </div>
         </div>
       </div>
@@ -129,16 +137,6 @@ const ChatTopbar = ({
                 </span>
                 <span className="profile-menu-email">{user?.email}</span>
               </div>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  closeProfileMenu();
-                  onOpenPersonalization();
-                }}
-              >
-                Personalization
-              </button>
               <button
                 type="button"
                 role="menuitem"

@@ -1,9 +1,21 @@
 import { supabase } from './supabase';
 
+function getChatSchemaError(error) {
+  const message = error?.message || '';
+  if (/persona_key|create_persona_thread/i.test(message)) {
+    return new Error(
+      'Persona threads are not enabled in the database yet. Apply supabase/migrations/20261210000100_ai_persona_threads.sql in your Supabase project.',
+    );
+  }
+
+  return error;
+}
+
 function toConversation(row) {
   return {
     id: row.id,
     title: row.title,
+    personaKey: row.persona_key,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -22,12 +34,12 @@ function toMessage(row) {
 async function loadChats(userId) {
   const { data, error } = await supabase
     .from('conversations')
-    .select('id, title, created_at, updated_at')
+    .select('id, title, persona_key, created_at, updated_at')
     .eq('user_id', userId)
     .order('updated_at', { ascending: false });
 
   if (error) {
-    throw error;
+    throw getChatSchemaError(error);
   }
 
   return data.map(toConversation);
@@ -48,18 +60,21 @@ async function loadMessages(userId, chatId) {
   return data.map(toMessage);
 }
 
-export async function createChat(userId) {
-  const { data, error } = await supabase
-    .from('conversations')
-    .insert({ user_id: userId, title: 'New Chat' })
-    .select('id')
-    .single();
+export async function createPersonaThread(personaKey, personaName) {
+  const { data, error } = await supabase.rpc('create_persona_thread', {
+    requested_persona_key: personaKey,
+    requested_persona_name: personaName,
+  });
 
   if (error) {
-    throw error;
+    throw getChatSchemaError(error);
   }
 
-  return data.id;
+  if (typeof data !== 'string' || !data) {
+    throw new Error('Unable to open the persona thread.');
+  }
+
+  return data;
 }
 
 export function subscribeToChats(userId, onData, onError) {
@@ -188,18 +203,6 @@ export async function addMessage(userId, chatId, role, content) {
     content,
     generation_status: 'complete',
   });
-
-  if (error) {
-    throw error;
-  }
-}
-
-export async function updateChatTitle(userId, chatId, title) {
-  const { error } = await supabase
-    .from('conversations')
-    .update({ title })
-    .eq('id', chatId)
-    .eq('user_id', userId);
 
   if (error) {
     throw error;

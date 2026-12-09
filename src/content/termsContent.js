@@ -7,7 +7,7 @@ export const TERMS_SECTIONS = [
   {
     title: 'Information we handle',
     content:
-      'When you create an account, Supabase Authentication processes your email and sign-in credentials (or identity information provided by Google). Signed-in users’ conversation titles, messages, profile settings, and memory entries are stored in the project’s Supabase database. Temporary guest chats are held in browser memory and are not saved to an account, but their messages are still sent to the AI service to generate replies. Memory entries manually added in the personalization panel are stored as individual records with a short supporting excerpt.',
+      'When you create an account, Supabase Authentication processes your email and sign-in credentials (or identity information provided by Google). Signed-in users’ persona conversations, messages, profile settings, and any existing memory entries are stored in the project’s Supabase database. Temporary guest chats are held in browser memory and are not saved to an account, but their messages are still sent to the AI service to generate replies.',
   },
   {
     title: 'How information is used and shared',
@@ -17,7 +17,7 @@ export const TERMS_SECTIONS = [
   {
     title: 'Memory and your choices',
     content:
-      'Memory is intended to help personalize responses. In the current implementation, memory entries are added explicitly by you in the personalization panel; automatic extraction from conversation is not enabled. You can review, remove, or clear memory entries in the app. Turning off memory prevents saved entries from being included in chat context but does not delete them; turn it back on or clear the entries to change that.',
+      'Existing profile-memory records may be included in chat context when generating replies. Memory management is not currently exposed in the app, and automatic extraction from conversations is not enabled. Account deletion removes associated memory records.',
   },
   {
     title: 'Storage, security, and retention',

@@ -1,58 +1,53 @@
 import { memo, useMemo, useState } from 'react';
+import { AI_PERSONAS } from '../content/aiPersonas';
 import KGPTLogo from './KGPTLogo';
 
 const Sidebar = ({
   isOpen,
-  onToggleSidebar,
   onClose,
   conversations,
   chatsLoading,
   activeConversationId,
+  activePersonaKey,
   isAuthenticated,
   onSelectConversation,
   onSelectPersona,
   onDeleteConversation,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const filteredConversations = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
-    if (!query) {
-      return conversations;
-    }
+  const [actionError, setActionError] = useState('');
+  const query = searchTerm.trim().toLowerCase();
+  const personaKeys = useMemo(() => new Set(AI_PERSONAS.map((persona) => persona.key)), []);
+  const previousThreads = conversations.filter(
+    (conversation) =>
+      (!conversation.personaKey || !personaKeys.has(conversation.personaKey)) &&
+      (!query || conversation.title.toLowerCase().includes(query)),
+  );
+  const visiblePersonas = AI_PERSONAS.filter((persona) =>
+    `${persona.name} ${persona.subtitle}`.toLowerCase().includes(query),
+  );
 
-    return conversations.filter((conversation) =>
-      conversation.title.toLowerCase().includes(query),
-    );
-  }, [conversations, searchTerm]);
+  const runDelete = async (conversationId) => {
+    setActionError('');
+    try {
+      await onDeleteConversation(conversationId);
+    } catch (error) {
+      setActionError(error.message || 'Unable to delete this thread. Please try again.');
+    }
+  };
 
   return (
     <aside id="kgpt-sidebar" className={`sidebar ${isOpen ? 'open' : 'collapsed'}`}>
-      <div className="sidebar-header">
-        {isOpen ? (
-          <>
+      {isOpen ? (
+        <>
+          <div className="sidebar-header">
             <KGPTLogo className="brand-mark brand-mark-sidebar" />
-            <div className="sidebar-title">Messages</div>
+            <div className="sidebar-title">Compass</div>
             <button className="sidebar-close" onClick={onClose} aria-label="Close sidebar">
               ×
             </button>
-          </>
-        ) : (
-          <button
-            className="sidebar-toggle-btn"
-            onClick={onToggleSidebar}
-            aria-label="Open sidebar"
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="18" x2="21" y2="18" />
-            </svg>
-          </button>
-        )}
-      </div>
+          </div>
 
-      {isOpen ? (
-        <>
           <label className="sidebar-search">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
@@ -62,101 +57,100 @@ const Sidebar = ({
               type="search"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Search"
-              aria-label="Search conversations"
+              placeholder="Search AI personas"
+              aria-label="Search AI personas and previous threads"
             />
           </label>
 
-          <section className="sidebar-people" aria-labelledby="sidebar-people-heading">
-            <h2 className="sidebar-section-heading" id="sidebar-people-heading">
-              People
+          <section className="sidebar-people" aria-labelledby="sidebar-personas-heading">
+            <h2 className="sidebar-section-heading" id="sidebar-personas-heading">
+              AI companions
             </h2>
-            <button
-              className="persona-item active"
-              type="button"
-              onClick={onSelectPersona}
-              title="Start a conversation with Kittu"
-            >
-              <span className="persona-avatar">
-                <KGPTLogo className="brand-mark" alt="" />
-              </span>
-              <span className="persona-copy">
-                <span className="persona-name">Kittu</span>
-                <span className="persona-status">Your AI companion</span>
-              </span>
-              <span className="persona-online" aria-label="Available" />
-            </button>
-          </section>
-
-          <section className="sidebar-conversations" aria-labelledby="sidebar-conversations-heading">
-            <h2 className="sidebar-section-heading" id="sidebar-conversations-heading">
-              Recent chats
-            </h2>
-            <div className="history-list" role="list" aria-label="Recent conversations">
-              {chatsLoading ? (
-                <div className="sidebar-status">Loading chats...</div>
+            <div className="history-list people-list" role="list" aria-label="AI persona threads">
+              {visiblePersonas.length === 0 ? (
+                <div className="sidebar-status">No AI companions match your search.</div>
               ) : null}
-
-              {!chatsLoading && isAuthenticated && filteredConversations.length === 0 ? (
-                <div className="sidebar-status">
-                  {searchTerm.trim()
-                    ? 'No conversations match your search.'
-                    : 'Your conversations will appear here.'}
-                </div>
-              ) : null}
-
-              {!isAuthenticated && !searchTerm.trim() ? (
-                <div className="sidebar-status">Sign in to save your chat history.</div>
-              ) : null}
-
-              {isAuthenticated
-                ? filteredConversations.map((conversation) => (
-                    <div className="history-row" role="listitem" key={conversation.id}>
-                      <button
-                        className={`history-item ${
-                          conversation.id === activeConversationId ? 'active' : ''
-                        }`}
-                        type="button"
-                        onClick={() => onSelectConversation(conversation.id)}
-                        title={conversation.title}
-                      >
-                        <span className="history-item-title">{conversation.title}</span>
-                      </button>
-                      <button
-                        className="history-delete-btn"
-                        type="button"
-                        aria-label={`Delete conversation ${conversation.title}`}
-                        title="Delete conversation"
-                        onClick={() => {
-                          if (window.confirm('Delete this conversation?')) {
-                            onDeleteConversation(conversation.id);
-                          }
-                        }}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M3 6h18" />
-                          <path d="M8 6V4h8v2" />
-                          <path d="m19 6-1 14H6L5 6" />
-                          <path d="M10 11v5M14 11v5" />
-                        </svg>
-                      </button>
-                    </div>
-                  ))
-                : null}
+              {visiblePersonas.map((persona) => {
+                return (
+                  <div className="history-row" role="listitem" key={persona.key}>
+                    <button
+                      className={`persona-item ${
+                        persona.key === activePersonaKey ? 'active' : ''
+                      }`}
+                      type="button"
+                      onClick={() => onSelectPersona(persona.key)}
+                      title={`Open ${persona.name}'s conversation`}
+                    >
+                      <span className="persona-avatar" aria-hidden="true">
+                        {persona.avatar === 'compass' ? (
+                          <KGPTLogo className="brand-mark brand-mark-plain" alt="" />
+                        ) : (
+                          <span>{persona.name.slice(0, 1).toUpperCase()}</span>
+                        )}
+                      </span>
+                      <span className="persona-copy">
+                        <span className="persona-name">{persona.name}</span>
+                        <span className="persona-status">{persona.status}</span>
+                      </span>
+                      <span className="persona-online" aria-label="Online" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </section>
+
+          {isAuthenticated && previousThreads.length > 0 ? (
+            <section className="sidebar-conversations" aria-labelledby="sidebar-previous-heading">
+              <h2 className="sidebar-section-heading" id="sidebar-previous-heading">
+                Previous threads
+              </h2>
+              <div className="history-list" role="list" aria-label="Previous saved threads">
+                {previousThreads.map((conversation) => (
+                  <div className="history-row" role="listitem" key={conversation.id}>
+                    <button
+                      className={`history-item ${
+                        conversation.id === activeConversationId ? 'active' : ''
+                      }`}
+                      type="button"
+                      onClick={() => onSelectConversation(conversation.id)}
+                      title={conversation.title}
+                    >
+                      <span className="history-item-title">
+                        {conversation.title === 'New Chat' ? 'Untitled thread' : conversation.title}
+                      </span>
+                    </button>
+                    <button
+                      className="history-delete-btn"
+                      type="button"
+                      aria-label={`Delete thread ${conversation.title}`}
+                      title="Delete thread"
+                      onClick={() => {
+                        if (window.confirm('Delete this previous thread? This cannot be undone.')) {
+                          runDelete(conversation.id);
+                        }
+                      }}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M3 6h18" />
+                        <path d="M8 6V4h8v2" />
+                        <path d="m19 6-1 14H6L5 6" />
+                        <path d="M10 11v5M14 11v5" />
+                      </svg>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {chatsLoading ? <div className="sidebar-status">Loading conversations...</div> : null}
+          {actionError ? <p className="sidebar-action-error" role="alert">{actionError}</p> : null}
+          {!isAuthenticated ? (
+            <p className="sidebar-status">Sign in to save your persona conversations.</p>
+          ) : null}
         </>
-      ) : (
-        <button
-          className="persona-collapsed"
-          type="button"
-          onClick={onSelectPersona}
-          aria-label="Start a conversation with Kittu"
-          title="Kittu"
-        >
-          <KGPTLogo className="brand-mark" alt="" />
-        </button>
-      )}
+      ) : null}
     </aside>
   );
 };

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addMessage,
-  createChat,
+  createPersonaThread,
   deleteChat,
   subscribeToChats,
   subscribeToMessages,
-  updateChatTitle,
 } from '../services/chatService';
+import { DEFAULT_AI_PERSONA } from '../content/aiPersonas';
 import {
   addManualMemoryItem,
   buildUserProfileContext,
@@ -16,10 +16,6 @@ import {
   setMemoryLearningEnabled,
   subscribeToUserMemory,
 } from '../services/userMemoryService';
-
-function makeTitleFromMessage(message) {
-  return message.trim().slice(0, 40) || 'New Chat';
-}
 
 export function useChatSessions(user) {
   const [chats, setChats] = useState([]);
@@ -41,6 +37,7 @@ export function useChatSessions(user) {
 
   useEffect(() => {
     if (!user?.uid) {
+      activeChatIdRef.current = null;
       setChats([]);
       setMessages([]);
       setActiveChatId(null);
@@ -64,7 +61,7 @@ export function useChatSessions(user) {
             return previous;
           }
 
-          return nextChats[0]?.id || null;
+          return nextChats.find((chat) => chat.personaKey === DEFAULT_AI_PERSONA.key)?.id || null;
         });
       },
       (snapshotError) => {
@@ -125,19 +122,12 @@ export function useChatSessions(user) {
     return unsubscribe;
   }, [user, activeChatId]);
 
-  const createNewChat = useCallback(async () => {
-    if (!user?.uid) {
-      return null;
-    }
-
-    setMessages([]);
-    const newChatId = await createChat(user.uid);
-    setActiveChatId(newChatId);
-    return newChatId;
-  }, [user]);
-
   const selectChat = useCallback((chatId) => {
+    activeChatIdRef.current = chatId;
     setActiveChatId(chatId);
+    setMessages([]);
+    setMessagesLoading(Boolean(chatId));
+    setError('');
   }, []);
 
   const deleteChatSession = useCallback(
@@ -152,6 +142,7 @@ export function useChatSessions(user) {
       const fallbackChatId = remainingChats[0]?.id || null;
 
       if (activeChatIdRef.current === chatId) {
+        activeChatIdRef.current = fallbackChatId;
         setMessages([]);
         setActiveChatId(fallbackChatId);
       }
@@ -162,7 +153,7 @@ export function useChatSessions(user) {
   );
 
   const sendMessage = useCallback(
-    async (rawContent) => {
+    async (rawContent, persona) => {
       const content = rawContent.trim();
       if (!content || !user?.uid || sending) {
         return;
@@ -174,19 +165,15 @@ export function useChatSessions(user) {
       try {
         let chatId = activeChatIdRef.current;
         if (!chatId) {
-          chatId = await createNewChat();
-        }
-
-        if (!chatId) {
-          throw new Error('Unable to create a chat session.');
+          if (!persona?.key || !persona?.name) {
+            throw new Error('Select an AI persona before starting a conversation.');
+          }
+          chatId = await createPersonaThread(persona.key, persona.name);
+          activeChatIdRef.current = chatId;
+          setActiveChatId(chatId);
         }
 
         await addMessage(user.uid, chatId, 'user', content);
-
-        const activeChat = chats.find((chat) => chat.id === chatId);
-        if (activeChat?.title === 'New Chat') {
-          await updateChatTitle(user.uid, chatId, makeTitleFromMessage(content));
-        }
 
         const userProfileContext = buildUserProfileContext(memory, content);
 
@@ -274,7 +261,7 @@ export function useChatSessions(user) {
         setSending(false);
       }
     },
-    [user, sending, createNewChat, chats, memory, messages],
+    [user, sending, memory, messages],
   );
 
   return {
@@ -289,7 +276,6 @@ export function useChatSessions(user) {
     error,
     memory,
     memoryLoading,
-    createNewChat,
     selectChat,
     deleteChat: deleteChatSession,
     sendMessage,

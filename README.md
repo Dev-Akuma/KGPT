@@ -52,7 +52,7 @@ Moving away from generic platitudes and superficial motivational advice, **The C
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                    Supabase Auth + PostgreSQL                           │
-│   Row Level Security | conversations/messages | memory entities/assertions │
+│   Row Level Security | people/conversations/messages | memory             │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -84,7 +84,7 @@ The-Compass/
 │   │   ├── ChatInput.jsx        # Message composer
 │   │   ├── ChatWindow.jsx       # Dated conversation timeline
 │   │   ├── MessageBubble.jsx    # Markdown message rendering
-│   │   ├── Sidebar.jsx          # Conversation navigation
+│   │   ├── Sidebar.jsx          # People and persistent thread navigation
 │   │   └── UserProfilePanel.jsx # Memory controls
 │   ├── hooks/
 │   │   ├── useChatSessions.js  # Supabase chat and memory state
@@ -177,17 +177,23 @@ npm run dev
 
 The local Vite server exposes the same `/api/*` routes used by the app. Copy
 `.env.example` to `.env.local` if you do not already have one; otherwise add
-only the missing variables to the existing file. Apply the SQL migration in
-`supabase/migrations` before signed-in chat and memory storage can work. The
+only the missing variables to the existing file. Apply the SQL migrations in
+`supabase/migrations` before signed-in chat, AI persona threads, and memory storage can work. The
 Supabase secret key is used only by the server-side account deletion endpoint;
 never expose it in browser code.
 
 To initialize a new Supabase project:
 1. Copy the project URL and publishable key into the four Supabase variables in `.env.local`.
 2. Run `supabase/migrations/20261204210000_initial_storage.sql` in the Supabase SQL Editor.
-3. Enable Email provider in **Authentication → Providers**. For Google sign-in, configure the Google provider credentials, register the Supabase callback URL with Google, and add local/production app URLs to Supabase's allowed redirect URLs.
-4. Add a server-only `SUPABASE_SECRET_KEY` for account deletion. Do not prefix it with `VITE_`.
-5. Restart the Vite server after editing `.env.local`.
+3. Run `supabase/migrations/20261210000100_ai_persona_threads.sql` to enable one persistent thread per AI persona. Existing conversations remain available under **Previous threads**.
+4. Enable Email provider in **Authentication → Providers**. For Google sign-in, configure the Google provider credentials, register the Supabase callback URL with Google, and add local/production app URLs to Supabase's allowed redirect URLs.
+5. Add a server-only `SUPABASE_SECRET_KEY` for account deletion. Do not prefix it with `VITE_`.
+6. Restart the Vite server after editing `.env.local`.
+
+For an existing project that already applied the initial storage migration,
+apply `supabase/migrations/20261210000100_ai_persona_threads.sql` before using
+persona threads. The migration reloads PostgREST's schema cache; if the API
+still reports stale schema, refresh the schema cache in the Supabase project.
 
 ---
 
@@ -196,7 +202,7 @@ To initialize a new Supabase project:
 1. Push your repository to GitHub.
 2. Import the repository into your **Vercel** dashboard.
 3. Configure the environment variables for OpenRouter and Supabase.
-4. Apply the Supabase SQL migration and deploy. Vercel exposes the `/api/*` endpoints as serverless functions.
+4. Apply the Supabase SQL migrations and deploy. Vercel exposes the `/api/*` endpoints as serverless functions.
 
 ---
 

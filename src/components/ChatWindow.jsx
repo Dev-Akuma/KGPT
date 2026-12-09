@@ -1,16 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import DailyWisdomCard from './DailyWisdomCard';
 import MessageBubble from './MessageBubble';
-import SessionGreetingCard from './SessionGreetingCard';
 import KGPTLogo from './KGPTLogo';
 
 const BOTTOM_THRESHOLD = 120;
-const STARTER_PROMPTS = [
-	'I just need to talk',
-	'Help me sort through something',
-	'Ask me a question to get started',
-	'Offer me a different perspective',
-];
 
 function getMessageDate(message) {
 	const date = message.timestamp ? new Date(message.timestamp) : new Date();
@@ -57,17 +49,31 @@ function groupMessagesByDay(messages) {
 	}, []);
 }
 
+function getDailySummary(group) {
+	const userMessages = group.messages
+		.map(({ message }) => message)
+		.filter((message) => message.role === 'user' && message.content?.trim());
+	const topics = [...new Set(userMessages.map(({ content }) => content.trim().replace(/\s+/g, ' ')))];
+
+	if (topics.length === 0) {
+		return 'No messages from you were recorded for this day.';
+	}
+
+	const excerpts = topics.slice(0, 2).map((topic) =>
+		topic.length > 110 ? `${topic.slice(0, 107).trimEnd()}…` : topic,
+	);
+	const remainingCount = topics.length - excerpts.length;
+	return `You shared: ${excerpts.join(' · ')}${remainingCount > 0 ? ` · and ${remainingCount} more topic${remainingCount === 1 ? '' : 's'}` : ''}`;
+}
+
 const ChatWindow = ({
 	messages,
 	loading,
 	messagesLoading,
 	activeChatId,
-	onStarterSelect,
-	starterDisabled = false,
-	showDailyWisdom = false,
-	onDismissDailyWisdom,
-	sessionGreeting,
-	userName,
+	persona,
+	personaName = 'Kittu',
+	error = '',
 }) => {
 	const containerRef = useRef(null);
 	const endRef = useRef(null);
@@ -123,40 +129,20 @@ const ChatWindow = ({
 
 	return (
 		<section ref={containerRef} className="chat-window" aria-live="polite">
-			{sessionGreeting ? <SessionGreetingCard greeting={sessionGreeting} /> : null}
-			{showDailyWisdom ? <DailyWisdomCard onDismiss={onDismissDailyWisdom} /> : null}
-
 			{messagesLoading ? (
-				<div className="empty-state">
-					<h1>Opening your conversation</h1>
-					<p>Give me a moment to bring it back.</p>
+				<div className="messenger-empty-state" role="status">
+					<p>Loading conversation…</p>
 				</div>
 			) : messages.length === 0 ? (
-				<div className="empty-state">
-					{!sessionGreeting ? (
-						<>
-							<p className="empty-state-eyebrow">A little space for you</p>
-							<h1>{userName ? `Good to see you, ${userName}.` : 'You can start anywhere.'}</h1>
-							<p className="empty-state-copy">
-								No need to have the perfect words. I’m here to listen and think it through with you.
-							</p>
-						</>
-					) : null}
-
-					<div className="starter-chips" role="list" aria-label="Conversation starters">
-						{STARTER_PROMPTS.map((starter) => (
-							<button
-								key={starter}
-								type="button"
-								role="listitem"
-								className="starter-chip"
-								onClick={() => onStarterSelect?.(starter)}
-								disabled={starterDisabled}
-							>
-								{starter}
-							</button>
-						))}
+				<div className="messenger-empty-state">
+					<div className="messenger-empty-avatar" aria-hidden="true">
+						{persona?.avatar === 'compass' ? (
+							<KGPTLogo className="brand-mark brand-mark-plain" alt="" />
+						) : (
+							<span>{personaName.slice(0, 1).toUpperCase()}</span>
+						)}
 					</div>
+					<p>This is the beginning of your conversation with {personaName}.</p>
 				</div>
 			) : (
 				<div className="message-list">
@@ -165,6 +151,12 @@ const ChatWindow = ({
 							<div className="conversation-day-divider">
 								<time dateTime={group.date.toISOString()}>{group.label}</time>
 							</div>
+							{group.key !== getDayKey(new Date()) ? (
+								<div className="day-summary">
+									<span className="day-summary-label">Day summary</span>
+									<p>{getDailySummary(group)}</p>
+								</div>
+							) : null}
 							{group.messages.map(({ message, index }) => (
 								<MessageBubble
 									key={getMessageKey(message, index)}
@@ -172,6 +164,7 @@ const ChatWindow = ({
 									content={message.content}
 									timestamp={message.timestamp}
 									onTypingProgress={handleTypingProgress}
+									assistantName={personaName}
 								/>
 							))}
 						</div>
@@ -187,13 +180,14 @@ const ChatWindow = ({
 								<span className="typing-dot" />
 								<span className="typing-dot" />
 							</div>
-							<span className="typing-label">Kittu is thinking...</span>
+							<span className="typing-label">{personaName} is typing...</span>
 						</div>
 					) : null}
 
 					<div ref={endRef} />
 				</div>
 			)}
+			{error ? <p className="chat-inline-error" role="alert">{error}</p> : null}
 		</section>
 	);
 };

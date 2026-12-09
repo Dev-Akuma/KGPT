@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-const ChatInput = ({ value, onChange, onSend, loading }) => {
+const ChatInput = ({ value, onChange, onSend, loading, disabled = false, hint }) => {
   const textareaRef = useRef(null);
 
   useEffect(() => {
@@ -37,9 +37,9 @@ const ChatInput = ({ value, onChange, onSend, loading }) => {
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}
             className="chat-textarea"
-            placeholder="Write what’s on your mind..."
-            aria-label="Message Kittu"
-            disabled={loading}
+            placeholder="Message..."
+            aria-label="Write a message"
+            disabled={loading || disabled}
           />
         </div>
 
@@ -47,7 +47,7 @@ const ChatInput = ({ value, onChange, onSend, loading }) => {
           <button
             className="input-icon-btn send-btn"
             type="submit"
-            disabled={loading || !value.trim()}
+            disabled={loading || disabled || !value.trim()}
             aria-label="Send message"
           >
             <svg
@@ -70,7 +70,9 @@ const ChatInput = ({ value, onChange, onSend, loading }) => {
           </button>
         </div>
       </div>
-      <p className="input-hint">Enter to send · Shift + Enter for a new line</p>
+      <p className="input-hint">
+        {hint || 'Enter to send · Shift + Enter for a new line'}
+      </p>
     </form>
   );
 };
