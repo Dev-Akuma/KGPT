@@ -10,7 +10,7 @@ export function useGuestChat() {
   };
 
   const sendMessage = async (content) => {
-    const userMessage = { role: 'user', content };
+    const userMessage = { role: 'user', content, timestamp: new Date().toISOString() };
     setMessages((prev) => [...prev, userMessage]);
     setLoading(true);
     setStreamingMessage('');
@@ -36,7 +36,7 @@ export function useGuestChat() {
         let errorData;
         try {
            errorData = await response.json();
-        } catch(e) {
+        } catch {
            throw new Error('Request failed with status ' + response.status);
         }
         throw new Error(errorData.error || 'Request failed');
@@ -62,24 +62,30 @@ export function useGuestChat() {
             const dataStr = trimmedLine.replace(/^data:\s*/, '').trim();
             if (!dataStr) continue;
             if (dataStr === '[DONE]') continue;
-            
+
+            let parsed;
             try {
-              const parsed = JSON.parse(dataStr);
-              if (parsed.error) {
-                 throw new Error(parsed.error);
-              }
-              if (parsed.chunk) {
-                 fullText += parsed.chunk;
-                 setStreamingMessage(fullText);
-              }
-            } catch (e) {
-               // ignore JSON parse errors for incomplete chunks
+              parsed = JSON.parse(dataStr);
+            } catch {
+              continue;
+            }
+
+            if (parsed.error) {
+              throw new Error(parsed.error);
+            }
+            if (parsed.chunk) {
+              fullText += parsed.chunk;
+              setStreamingMessage(fullText);
             }
           }
         }
       }
 
-      setMessages((prev) => [...prev, { role: 'assistant', content: fullText || 'No response text returned.' }]);
+      setMessages((prev) => [...prev, {
+        role: 'assistant',
+        content: fullText || 'No response text returned.',
+        timestamp: new Date().toISOString(),
+      }]);
       setStreamingMessage('');
 
     } catch (error) {
@@ -94,7 +100,12 @@ export function useGuestChat() {
   };
 
   const displayMessages = streamingMessage 
-    ? [...messages, { id: 'streaming-active', role: 'assistant', content: streamingMessage }]
+    ? [...messages, {
+      id: 'streaming-active',
+      role: 'assistant',
+      content: streamingMessage,
+      timestamp: new Date().toISOString(),
+    }]
     : messages;
 
   return { messages: displayMessages, sendMessage, loading, resetChat };

@@ -97,13 +97,20 @@ const Sidebar = ({
         )}
       </div>
 
-      <button className="new-chat-btn" type="button" onClick={onNewChat} title="New Chat">
+      <button
+        className="new-chat-btn"
+        type="button"
+        onClick={onNewChat}
+        title="New conversation"
+      >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="new-chat-icon">
           <line x1="12" y1="5" x2="12" y2="19"></line>
           <line x1="5" y1="12" x2="19" y2="12"></line>
         </svg>
-        <span className="btn-text">New Chat</span>
+        <span className="btn-text">New conversation</span>
       </button>
+
+      {isOpen ? <p className="history-heading">Recent conversations</p> : null}
 
       <div className="history-list" role="list" aria-label="Chat history">
         {!isAuthenticated ? (

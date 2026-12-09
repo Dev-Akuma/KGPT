@@ -12,20 +12,17 @@ Moving away from generic platitudes and superficial motivational advice, **The C
 - **Honest & Direct Guidance**: Focuses on clarity, reframing premises, and non-syrupy, actionable insights rather than repetitive validation.
 - **Multi-Turn Chat Streaming**: Low-latency token-by-token response streaming built on Server-Sent Events (SSE).
 - **Markdown & Code Support**: Full rich-text rendering with `react-markdown`, `remark-gfm`, and `remark-breaks`.
-- **Character Typing Animation**: Smooth visual streaming with dynamic cancellation on new user submissions.
 
 ### 🧠 User-Controlled Memory
 - Signed-in users can add, review, remove, and clear individual memory entries.
 - Memory assertions and evidence are stored separately in Postgres.
-- Automatic extraction and vector retrieval are not enabled in this storage migration stage.
+- Memory is entered and managed by the user; automatic extraction and vector retrieval are not enabled.
 
 ### ⚡ AI Chat
 - **Free model routing**: OpenRouter's `openrouter/free` router selects an available free chat model.
 
 ### 🌿 Well-being & Reflection UX Modules
-- **Interactive Mood Check-in**: Track daily emotional states with visual mood selectors.
-- **Mood Calendar & Streak Tracker**: Visualize historical mood trends and maintain continuous reflection streaks.
-- **Daily Wisdom Card**: Contextual daily quotes and reflections presented once per day.
+- **Daily Wisdom Card**: A daily reflection shown once per day.
 - **Personalized Session Greetings**: Tailored greetings synthesized from stored memory insights.
 
 ### 🔒 Dual-Mode Access & Cloud Persistence
@@ -42,16 +39,13 @@ Moving away from generic platitudes and superficial motivational advice, **The C
 │           (Vite + Custom CSS Modules + Interactive Background)           │
 └────────────────────────────────────┬────────────────────────────────────┘
                                      │
-                    POST /api/chat   │   POST /api/memory/extract
+                    POST /api/chat   │ POST /api/terms-assistant
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                   Vercel Serverless Edge API Layer                      │
+│                 Vercel Serverless API Layer                            │
 ├────────────────────────────────────┬────────────────────────────────────┤
-│ 1. Free Chat Model                 │ 2. Subconscious Memory Architect   │
-│    (OpenRouter + SSE stream)       │    (Delta Fact Extraction + Zod)  │
-├────────────────────────────────────┼────────────────────────────────────┤
-│ 3. Free Embedding Model            │ 4. SSE Realtime Text Stream        │
-│    (OpenRouter embeddings)         │    (streamText Event Stream)      │
+│ 1. Chat (OpenRouter + SSE)         │ 2. Terms assistant                 │
+│ 3. Account deletion (Supabase admin, server-only key)                   │
 └────────────────────────────────────┴────────────────────────────────────┘
                                      │
                        Supabase DB   │   Supabase Auth
@@ -66,10 +60,10 @@ Moving away from generic platitudes and superficial motivational advice, **The C
 
 ## 💻 Tech Stack
 
-- **Frontend**: React 19, Vite, Vanilla CSS / Custom Animations, `ogl` (WebGL canvas background)
+- **Frontend**: React 19, Vite, custom CSS
 - **Backend / APIs**: Vercel Serverless Functions (Node.js ES Modules)
-- **AI Core & Orchestration**: Vercel AI SDK (`ai`, `@ai-sdk/openai`), Zod Structured Output Parsing
-- **LLM Engine**: OpenRouter free chat models and NVIDIA Nemotron free embeddings
+- **AI Core & Orchestration**: Vercel AI SDK (`ai`, `@ai-sdk/openai`)
+- **LLM Engine**: OpenRouter free chat model routing
 - **Authentication & Database**: Supabase Auth, Google OAuth, PostgreSQL, Row Level Security
 - **Deployment & Hosting**: Vercel
 
@@ -80,35 +74,33 @@ Moving away from generic platitudes and superficial motivational advice, **The C
 ```text
 The-Compass/
 ├── api/
-│   ├── chat.js                  # SSE Streaming handler + Intent Classifier Router
-│   └── memory/
-│       └── extract.js           # Subconscious Memory Delta Extractor API
-├── public/
+│   ├── _utils/                  # OpenRouter and Supabase server helpers
+│   ├── account/delete.js        # Authenticated account deletion
+│   ├── chat.js                  # Streamed companion responses
+│   └── terms-assistant.js       # Questions about the privacy notice
 ├── src/
-│   ├── assets/                  # Icons, graphics, and visual assets
+│   ├── assets/                  # Brand icons and graphics
 │   ├── components/
-│   │   ├── CalmBackground.jsx    # WebGL / OGL smooth ambient canvas
-│   │   ├── ChatInput.jsx         # Auto-resizing input box with action triggers
-│   │   ├── ChatWindow.jsx        # Scroll-managed chat feed with typing indicator
-│   │   ├── DailyWisdomCard.jsx   # Reflection card overlay
-│   │   ├── MessageBubble.jsx     # Markdown renderer with code formatting
-│   │   ├── MoodCalendar.jsx      # Visual calendar view for historical moods
-│   │   ├── MoodCheckInCard.jsx   # Interactive daily mood prompt
-│   │   ├── Sidebar.jsx           # Conversation thread management & drawer
-│   │   └── UserProfilePanel.jsx # Profile settings & memory controls
+│   │   ├── ChatInput.jsx        # Message composer
+│   │   ├── ChatWindow.jsx       # Dated conversation timeline
+│   │   ├── MessageBubble.jsx    # Markdown message rendering
+│   │   ├── Sidebar.jsx          # Conversation navigation
+│   │   └── UserProfilePanel.jsx # Memory controls
 │   ├── hooks/
-│   │   └── useChatSessions.js   # Supabase chat and memory state
+│   │   ├── useChatSessions.js  # Supabase chat and memory state
+│   │   └── useGuestChat.js     # In-memory guest chat
 │   ├── pages/
-│   │   ├── ChatPage.jsx         # Main application workspace
-│   │   └── LoginPage.jsx        # Auth landing page
+│   │   ├── ChatPage.jsx        # Main companion workspace
+│   │   └── LoginPage.jsx       # Authentication and privacy notice
 │   ├── services/
-│   │   ├── authService.js       # Supabase Auth workflows
-│   │   ├── chatService.js       # Stream consumer service for SSE API
-│   │   ├── supabase.js          # Supabase browser client
-│   │   └── moodService.js       # Mood logging & analytics service
+│   │   ├── authService.js      # Supabase Auth workflows
+│   │   ├── chatService.js      # Supabase conversations and messages
+│   │   ├── supabase.js         # Supabase browser client
+│   │   └── userMemoryService.js # User-controlled profile memory
+│   └── content/
+│       └── termsContent.js     # Privacy notice source content
 ├── supabase/
-│   └── migrations/              # PostgreSQL schema and RLS policies
-│   └── main.jsx
+│   └── migrations/             # PostgreSQL schema and RLS policies
 ├── package.json
 └── vite.config.js
 ```

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../components/Sidebar';
 import ChatInput from '../components/ChatInput';
 import ChatWindow from '../components/ChatWindow';
-import CalmBackground from '../components/CalmBackground';
 import UserProfilePanel from '../components/UserProfilePanel';
 import UtilityPanel from '../components/UtilityPanel';
 
@@ -113,7 +112,6 @@ const ChatPage = ({ user, onOpenLogin }) => {
 
   const [input, setInput] = useState('');
   const [activeUtilityPanel, setActiveUtilityPanel] = useState(null);
-  const [typingCompleteToken, setTypingCompleteToken] = useState(0);
   const [showDailyWisdom, setShowDailyWisdom] = useState(false);
   const [sessionGreeting, setSessionGreeting] = useState(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -147,7 +145,7 @@ const ChatPage = ({ user, onOpenLogin }) => {
   }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || memoryLoading) {
+    if (typeof window === 'undefined' || !isAuthenticated || memoryLoading) {
       return;
     }
 
@@ -158,7 +156,7 @@ const ChatPage = ({ user, onOpenLogin }) => {
 
     setSessionGreeting(buildSessionGreeting(memory, user));
     window.sessionStorage.setItem(SESSION_GREETING_KEY, '1');
-  }, [memory, memoryLoading, user]);
+  }, [isAuthenticated, memory, memoryLoading, user]);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -184,9 +182,6 @@ const ChatPage = ({ user, onOpenLogin }) => {
       return;
     }
 
-    // Finish any in-progress assistant typing animation before sending the next prompt.
-    setTypingCompleteToken((previous) => previous + 1);
-
     const content = input;
     setInput('');
 
@@ -206,8 +201,6 @@ const ChatPage = ({ user, onOpenLogin }) => {
       if (!starter || sending || guestChat.loading) {
         return;
       }
-
-      setTypingCompleteToken((previous) => previous + 1);
 
       if (isAuthenticated) {
         await sendMessage(starter);
@@ -324,8 +317,6 @@ const ChatPage = ({ user, onOpenLogin }) => {
 
   return (
     <div className={`app-shell ${isSidebarOpen ? 'sidebar-open' : 'sidebar-collapsed'}`}>
-      <CalmBackground />
-
       <Sidebar
         isOpen={isSidebarOpen}
         onToggleSidebar={toggleSidebar}
@@ -371,15 +362,20 @@ const ChatPage = ({ user, onOpenLogin }) => {
           >
             ☰
           </button>
-          <div className="brand-lockup top-brand-lockup">
-            <KGPTLogo className="brand-mark brand-mark-top" />
-            <div className="top-title">The Compass</div>
+          <div className="companion-identity">
+            <div className="companion-avatar" aria-hidden="true">
+              <KGPTLogo className="brand-mark brand-mark-top" />
+            </div>
+            <div className="companion-copy">
+              <div className="top-title">The Compass</div>
+              <div className="companion-subtitle">Your AI companion · Here when you need a moment</div>
+            </div>
           </div>
         </div>
 
         {!isAuthenticated ? (
           <div className="chat-guest-banner">
-            Temporary chat mode: messages are not saved. Sign in from the sidebar to keep history.
+            Guest conversation · Messages aren’t saved after you leave.
           </div>
         ) : null}
 
@@ -391,7 +387,6 @@ const ChatPage = ({ user, onOpenLogin }) => {
             loading={isLoading}
             messagesLoading={currentMessagesLoading}
             activeChatId={currentActiveChatId}
-            forceCompleteToken={typingCompleteToken}
             onStarterSelect={handleStarterSelect}
             starterDisabled={isLoading}
             showDailyWisdom={isAuthenticated && showDailyWisdom}

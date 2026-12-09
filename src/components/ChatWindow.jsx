@@ -5,19 +5,62 @@ import SessionGreetingCard from './SessionGreetingCard';
 
 const BOTTOM_THRESHOLD = 120;
 const STARTER_PROMPTS = [
-	'Feeling overwhelmed',
-	'Finding purpose',
-	'Improving focus',
-	'Relationship struggles',
-	'Self-confidence',
+	'I just need to talk',
+	'Help me sort through something',
+	'Ask me a question to get started',
+	'Offer me a different perspective',
 ];
+
+function getMessageDate(message) {
+	const date = message.timestamp ? new Date(message.timestamp) : new Date();
+	return Number.isNaN(date.getTime()) ? new Date() : date;
+}
+
+function getDayKey(date) {
+	return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+function getDayLabel(date) {
+	const today = new Date();
+	if (getDayKey(date) === getDayKey(today)) {
+		return 'Today';
+	}
+
+	const yesterday = new Date(today);
+	yesterday.setDate(today.getDate() - 1);
+	if (getDayKey(date) === getDayKey(yesterday)) {
+		return 'Yesterday';
+	}
+
+	return new Intl.DateTimeFormat(undefined, {
+		weekday: 'long',
+		month: 'long',
+		day: 'numeric',
+		...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }),
+	}).format(date);
+}
+
+function groupMessagesByDay(messages) {
+	return messages.reduce((groups, message, index) => {
+		const date = getMessageDate(message);
+		const key = getDayKey(date);
+		let group = groups[groups.length - 1];
+
+		if (!group || group.key !== key) {
+			group = { key, date, label: getDayLabel(date), messages: [] };
+			groups.push(group);
+		}
+
+		group.messages.push({ message, index });
+		return groups;
+	}, []);
+}
 
 const ChatWindow = ({
 	messages,
 	loading,
 	messagesLoading,
 	activeChatId,
-	forceCompleteToken = 0,
 	onStarterSelect,
 	starterDisabled = false,
 	showDailyWisdom = false,
@@ -28,9 +71,7 @@ const ChatWindow = ({
 	const containerRef = useRef(null);
 	const endRef = useRef(null);
 	const shouldAutoScrollRef = useRef(true);
-	const previousStateRef = useRef({ chatScopeKey: null, loading: false, messageCount: 0 });
 	const [typingTick, setTypingTick] = useState(0);
-	const [animatedMessageKey, setAnimatedMessageKey] = useState(null);
 	const chatScopeKey = activeChatId || 'guest';
 
 	const getMessageKey = useCallback(
@@ -38,52 +79,10 @@ const ChatWindow = ({
 		[chatScopeKey],
 	);
 
-	const shouldAnimateMessage = useCallback(
-		(message, index) => {
-			if (message.role !== 'assistant') {
-				return false;
-			}
-
-			return getMessageKey(message, index) === animatedMessageKey;
-		},
-		[animatedMessageKey, getMessageKey],
-	);
-
 	const handleTypingProgress = useCallback(() => {
 		setTypingTick((prev) => prev + 1);
 	}, []);
-
-	useEffect(() => {
-		const previous = previousStateRef.current;
-		const switchedChat = previous.chatScopeKey !== chatScopeKey;
-		const justFinishedLoadingCycle = previous.loading && !loading;
-
-		if (switchedChat || messagesLoading) {
-			setAnimatedMessageKey(null);
-			previousStateRef.current = {
-				chatScopeKey,
-				loading,
-				messageCount: messages.length,
-			};
-			return;
-		}
-
-		if (justFinishedLoadingCycle) {
-			const lastMessage = messages[messages.length - 1];
-
-			if (lastMessage?.role === 'assistant') {
-				setAnimatedMessageKey(getMessageKey(lastMessage, messages.length - 1));
-			} else {
-				setAnimatedMessageKey(null);
-			}
-		}
-
-		previousStateRef.current = {
-			chatScopeKey,
-			loading,
-			messageCount: messages.length,
-		};
-	}, [chatScopeKey, loading, messages, messagesLoading, getMessageKey]);
+	const messageGroups = groupMessagesByDay(messages);
 
 	useEffect(() => {
 		const container = containerRef.current;
@@ -128,14 +127,20 @@ const ChatWindow = ({
 
 			{messagesLoading ? (
 				<div className="empty-state">
-					<h1>Loading chat...</h1>
-					<p>Fetching your message history.</p>
+					<h1>Opening your conversation</h1>
+					<p>Give me a moment to bring it back.</p>
 				</div>
 			) : messages.length === 0 ? (
 				<div className="empty-state">
-					<h1>
-						{userName ? `How do you feel today, ${userName}?` : 'How do you feel today?'}
-					</h1>
+					{!sessionGreeting ? (
+						<>
+							<p className="empty-state-eyebrow">A little space for you</p>
+							<h1>{userName ? `Good to see you, ${userName}.` : 'You can start anywhere.'}</h1>
+							<p className="empty-state-copy">
+								No need to have the perfect words. I’m here to listen and think it through with you.
+							</p>
+						</>
+					) : null}
 
 					<div className="starter-chips" role="list" aria-label="Conversation starters">
 						{STARTER_PROMPTS.map((starter) => (
@@ -154,15 +159,21 @@ const ChatWindow = ({
 				</div>
 			) : (
 				<div className="message-list">
-					{messages.map((message, index) => (
-						<MessageBubble
-							key={getMessageKey(message, index)}
-							role={message.role}
-							content={message.content}
-							shouldAnimate={shouldAnimateMessage(message, index)}
-							onTypingProgress={handleTypingProgress}
-							forceCompleteToken={forceCompleteToken}
-						/>
+					{messageGroups.map((group) => (
+						<div className="conversation-day-group" key={group.key}>
+							<div className="conversation-day-divider">
+								<time dateTime={group.date.toISOString()}>{group.label}</time>
+							</div>
+							{group.messages.map(({ message, index }) => (
+								<MessageBubble
+									key={getMessageKey(message, index)}
+									role={message.role}
+									content={message.content}
+									timestamp={message.timestamp}
+									onTypingProgress={handleTypingProgress}
+								/>
+							))}
+						</div>
 					))}
 
 					{loading ? (
@@ -172,7 +183,7 @@ const ChatWindow = ({
 								<span className="typing-dot" />
 								<span className="typing-dot" />
 							</div>
-							<span className="typing-label">The Compass is reflecting...</span>
+							<span className="typing-label">Thinking this through...</span>
 						</div>
 					) : null}
 

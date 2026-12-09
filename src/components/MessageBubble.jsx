@@ -8,9 +8,14 @@ const MARKDOWN_PLUGINS = [remarkGfm, remarkBreaks];
 const MessageBubble = ({
   role,
   content,
+  timestamp,
   onTypingProgress,
 }) => {
   const isAssistant = role === 'assistant';
+  const messageDate = timestamp ? new Date(timestamp) : null;
+  const timeLabel = messageDate && !Number.isNaN(messageDate.getTime())
+    ? new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(messageDate)
+    : '';
 
   // Trigger scroll update when content length changes (during streaming)
   useEffect(() => {
@@ -24,9 +29,13 @@ const MessageBubble = ({
       {isAssistant ? (
         <article className="assistant-message" aria-label="Assistant response">
           <ReactMarkdown remarkPlugins={MARKDOWN_PLUGINS}>{content || ''}</ReactMarkdown>
+          {timeLabel ? <time className="message-time" dateTime={messageDate.toISOString()}>{timeLabel}</time> : null}
         </article>
       ) : (
-        <div className={`message-bubble ${role}`}>{content}</div>
+        <div className={`message-bubble ${role}`}>
+          <span>{content}</span>
+          {timeLabel ? <time className="message-time" dateTime={messageDate.toISOString()}>{timeLabel}</time> : null}
+        </div>
       )}
     </div>
   );
