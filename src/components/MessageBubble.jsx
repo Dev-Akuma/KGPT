@@ -2,6 +2,7 @@ import { memo, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
+import KGPTLogo from './KGPTLogo';
 
 const MARKDOWN_PLUGINS = [remarkGfm, remarkBreaks];
 
@@ -27,10 +28,15 @@ const MessageBubble = ({
   return (
     <div className={`message-row ${role}`}>
       {isAssistant ? (
-        <article className="assistant-message" aria-label="Assistant response">
-          <ReactMarkdown remarkPlugins={MARKDOWN_PLUGINS}>{content || ''}</ReactMarkdown>
-          {timeLabel ? <time className="message-time" dateTime={messageDate.toISOString()}>{timeLabel}</time> : null}
-        </article>
+        <>
+          <div className="message-avatar" aria-hidden="true">
+            <KGPTLogo className="brand-mark" alt="" />
+          </div>
+          <article className="assistant-message" aria-label="Kittu response">
+            <ReactMarkdown remarkPlugins={MARKDOWN_PLUGINS}>{content || ''}</ReactMarkdown>
+            {timeLabel ? <time className="message-time" dateTime={messageDate.toISOString()}>{timeLabel}</time> : null}
+          </article>
+        </>
       ) : (
         <div className={`message-bubble ${role}`}>
           <span>{content}</span>

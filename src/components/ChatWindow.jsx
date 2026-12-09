@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import DailyWisdomCard from './DailyWisdomCard';
 import MessageBubble from './MessageBubble';
 import SessionGreetingCard from './SessionGreetingCard';
+import KGPTLogo from './KGPTLogo';
 
 const BOTTOM_THRESHOLD = 120;
 const STARTER_PROMPTS = [
@@ -178,12 +179,15 @@ const ChatWindow = ({
 
 					{loading ? (
 						<div className="message-row assistant loading-row">
+							<div className="message-avatar" aria-hidden="true">
+								<KGPTLogo className="brand-mark" alt="" />
+							</div>
 							<div className="loading-bubble" aria-label="Assistant is typing">
 								<span className="typing-dot" />
 								<span className="typing-dot" />
 								<span className="typing-dot" />
 							</div>
-							<span className="typing-label">Thinking this through...</span>
+							<span className="typing-label">Kittu is thinking...</span>
 						</div>
 					) : null}
 

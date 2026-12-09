@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../components/Sidebar';
+import ChatTopbar from '../components/ChatTopbar';
 import ChatInput from '../components/ChatInput';
 import ChatWindow from '../components/ChatWindow';
 import UserProfilePanel from '../components/UserProfilePanel';
 import UtilityPanel from '../components/UtilityPanel';
 
-import KGPTLogo from '../components/KGPTLogo';
 import { useChatSessions } from '../hooks/useChatSessions';
 import { deleteCurrentUserAccount, logout, toAuthErrorMessage } from '../services/authService';
 import { useGuestChat } from '../hooks/useGuestChat';
@@ -14,6 +14,8 @@ const DESKTOP_BREAKPOINT = 1024;
 const DAILY_WISDOM_LAST_DATE_KEY = 'kgpt:daily-wisdom-last-date';
 const DAILY_WISDOM_SESSION_DATE_KEY = 'kgpt:daily-wisdom-session-date';
 const SESSION_GREETING_KEY = 'kgpt:session-greeting-shown';
+const THEME_STORAGE_KEY = 'kgpt:theme';
+const NICKNAME_STORAGE_KEY = 'kgpt:nickname';
 
 function getTodayKey() {
   const now = new Date();
@@ -25,7 +27,12 @@ function getTodayKey() {
 
 
 
-function toDisplayName(user) {
+function toDisplayName(user, nickname = '') {
+  const savedNickname = `${nickname || ''}`.trim();
+  if (savedNickname) {
+    return savedNickname;
+  }
+
   const displayName = `${user?.displayName || ''}`.trim();
   if (displayName) {
     return displayName.split(/\s+/)[0];
@@ -54,8 +61,8 @@ function hasMemorySignals(memory) {
   ].some(Boolean);
 }
 
-function buildSessionGreeting(memory, user) {
-  const name = toDisplayName(user);
+function buildSessionGreeting(memory, user, nickname = '') {
+  const name = toDisplayName(user, nickname);
   const title = name ? `Welcome back, ${name}.` : 'Welcome back.';
 
   if (!hasMemorySignals(memory)) {
@@ -116,6 +123,16 @@ const ChatPage = ({ user, onOpenLogin }) => {
   const [sessionGreeting, setSessionGreeting] = useState(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState('');
+  const [theme, setTheme] = useState(() => {
+    if (typeof window === 'undefined') {
+      return 'light';
+    }
+
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  });
+  const [nickname, setNickname] = useState(() =>
+    typeof window !== 'undefined' ? window.localStorage.getItem(NICKNAME_STORAGE_KEY) || '' : '',
+  );
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= DESKTOP_BREAKPOINT : true,
   );
@@ -154,9 +171,21 @@ const ChatPage = ({ user, onOpenLogin }) => {
       return;
     }
 
-    setSessionGreeting(buildSessionGreeting(memory, user));
+    setSessionGreeting(buildSessionGreeting(memory, user, nickname));
     window.sessionStorage.setItem(SESSION_GREETING_KEY, '1');
-  }, [isAuthenticated, memory, memoryLoading, user]);
+  }, [isAuthenticated, memory, memoryLoading, nickname, user]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(NICKNAME_STORAGE_KEY, nickname);
+    }
+  }, [nickname]);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -220,20 +249,26 @@ const ChatPage = ({ user, onOpenLogin }) => {
   const currentMessagesLoading = isAuthenticated ? messagesLoading : false;
   const currentError = isAuthenticated ? error : '';
 
-  const handleNewChat = useCallback(async () => {
+  const handleSelectPersona = useCallback(async () => {
     if (isAuthenticated) {
-      await createNewChat();
-      if (!isDesktopViewport) {
-        setIsSidebarOpen(false);
+      if (!sending && currentMessages.length > 0) {
+        await createNewChat();
       }
-      return;
+    } else if (!guestChat.loading && guestChat.messages.length > 0) {
+      guestChat.resetChat();
     }
 
-    guestChat.resetChat();
     if (!isDesktopViewport) {
       setIsSidebarOpen(false);
     }
-  }, [createNewChat, guestChat, isAuthenticated, isDesktopViewport]);
+  }, [
+    createNewChat,
+    currentMessages.length,
+    guestChat,
+    isAuthenticated,
+    isDesktopViewport,
+    sending,
+  ]);
 
   const handleSelectConversation = useCallback(
     (chatId) => {
@@ -316,7 +351,7 @@ const ChatPage = ({ user, onOpenLogin }) => {
   }, [deletingAccount, isAuthenticated]);
 
   return (
-    <div className={`app-shell ${isSidebarOpen ? 'sidebar-open' : 'sidebar-collapsed'}`}>
+    <div className={`app-shell theme-${theme} ${isSidebarOpen ? 'sidebar-open' : 'sidebar-collapsed'}`}>
       <Sidebar
         isOpen={isSidebarOpen}
         onToggleSidebar={toggleSidebar}
@@ -327,14 +362,7 @@ const ChatPage = ({ user, onOpenLogin }) => {
         isAuthenticated={isAuthenticated}
         onSelectConversation={handleSelectConversation}
         onDeleteConversation={handleDeleteConversation}
-        onNewChat={handleNewChat}
-        userEmail={user?.email || 'Temporary chat'}
-        userName={user?.displayName || ''}
-        userPhotoUrl={user?.photoURL || ''}
-        onLoginRequest={onOpenLogin}
-        onOpenSettings={() => openUtilityPanel('settings')}
-        onOpenPersonalization={() => openUtilityPanel('personalization')}
-        onLogout={logout}
+        onSelectPersona={handleSelectPersona}
       />
 
       <div
@@ -351,27 +379,16 @@ const ChatPage = ({ user, onOpenLogin }) => {
       />
 
       <main className="main-panel">
-        <div className="top-bar">
-          <button
-            className="menu-btn"
-            type="button"
-            onClick={toggleSidebar}
-            aria-label={isSidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-            aria-expanded={isSidebarOpen}
-            aria-controls="kgpt-sidebar"
-          >
-            ☰
-          </button>
-          <div className="companion-identity">
-            <div className="companion-avatar" aria-hidden="true">
-              <KGPTLogo className="brand-mark brand-mark-top" />
-            </div>
-            <div className="companion-copy">
-              <div className="top-title">The Compass</div>
-              <div className="companion-subtitle">Your AI companion · Here when you need a moment</div>
-            </div>
-          </div>
-        </div>
+        <ChatTopbar
+          isSidebarOpen={isSidebarOpen}
+          onToggleSidebar={toggleSidebar}
+          user={user}
+          isAuthenticated={isAuthenticated}
+          onOpenLogin={onOpenLogin}
+          onOpenSettings={() => openUtilityPanel('settings')}
+          onOpenPersonalization={() => openUtilityPanel('personalization')}
+          onLogout={logout}
+        />
 
         {!isAuthenticated ? (
           <div className="chat-guest-banner">
@@ -391,8 +408,12 @@ const ChatPage = ({ user, onOpenLogin }) => {
             starterDisabled={isLoading}
             showDailyWisdom={isAuthenticated && showDailyWisdom}
             onDismissDailyWisdom={handleDismissDailyWisdom}
-            sessionGreeting={currentMessages.length === 0 ? sessionGreeting : null}
-            userName={toDisplayName(user)}
+            sessionGreeting={
+              currentMessages.length === 0 && sessionGreeting
+                ? buildSessionGreeting(memory, user, nickname)
+                : null
+            }
+            userName={toDisplayName(user, nickname)}
           />
           <ChatInput
             value={input}
@@ -417,13 +438,18 @@ const ChatPage = ({ user, onOpenLogin }) => {
         />
       ) : null}
 
-      {isAuthenticated && activeUtilityPanel && activeUtilityPanel !== 'personalization' ? (
+      {activeUtilityPanel === 'settings' ? (
         <UtilityPanel
           panelKey={activeUtilityPanel}
           onClose={closeUtilityPanel}
           onDeleteAccount={handleDeleteAccount}
           deletingAccount={deletingAccount}
           deleteAccountError={deleteAccountError}
+          isAuthenticated={isAuthenticated}
+          theme={theme}
+          onThemeChange={setTheme}
+          nickname={nickname}
+          onNicknameChange={setNickname}
         />
       ) : null}
     </div>

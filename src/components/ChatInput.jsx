@@ -38,7 +38,7 @@ const ChatInput = ({ value, onChange, onSend, loading }) => {
             onKeyDown={handleKeyDown}
             className="chat-textarea"
             placeholder="Write what’s on your mind..."
-            aria-label="Message The Compass"
+            aria-label="Message Kittu"
             disabled={loading}
           />
         </div>
